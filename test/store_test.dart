@@ -161,13 +161,68 @@ void main() {
       createdAt: DateTime.now(),
       dueAt: DateTime.now(),
       items: const [OrderItem(name: 'Torta', qty: 1, unitPrice: 30000)],
-      deposit: 10000,
+      payments: [Payment(id: 'p1', date: DateTime.now(), amount: 10000)],
     ));
     expect(o.number, n);
     expect(store.nextOrderNumber, n + 1);
     expect(o.balance, 20000);
     final paid = await store.addPayment(o, 20000);
     expect(paid.paid, isTrue);
+  });
+
+  test('los pagos guardan fecha y medio, y se pueden borrar', () async {
+    final store = await sampleStore();
+    var o = store.orders.values.firstWhere((o) => o.client == 'Sofía Martínez');
+    expect(o.deposit, 17500);
+    final ayer = DateTime.now().subtract(const Duration(days: 1));
+    o = await store.addPayment(o, 10000, method: PaymentMethod.daviplata, date: ayer);
+    o = await store.addPayment(o, 7500);
+    expect(o.deposit, 35000);
+    expect(o.paid, isTrue);
+    expect(o.payments.last.method, PaymentMethod.efectivo);
+    expect(o.payments.last.date.isAfter(o.payments[1].date), isTrue);
+
+    final borrar = o.payments.firstWhere((p) => p.method == PaymentMethod.daviplata);
+    o = await store.deletePayment(o, borrar.id);
+    expect(o.deposit, 25000);
+    expect(store.orders[o.id]!.payments.length, 2);
+  });
+
+  test('la caja del día suma los pagos, incluso de pedidos cancelados', () async {
+    final store = await sampleStore();
+    final hoy = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+    final manana = hoy.add(const Duration(days: 1));
+    // Ejemplos: María Fernanda pagó $29.000 en efectivo y Juan Pablo $18.500 por Nequi.
+    var caja = store.paymentsBetween(hoy, manana);
+    expect(caja.map((e) => e.$2.amount), [29000, 18500]);
+    expect(caja.map((e) => e.$2.method), [PaymentMethod.efectivo, PaymentMethod.nequi]);
+
+    final juan = store.orders.values.firstWhere((o) => o.client == 'Juan Pablo');
+    await store.setOrderStatus(juan, OrderStatus.cancelado);
+    caja = store.paymentsBetween(hoy, manana);
+    expect(caja.length, 2, reason: 'el abono entró aunque se cancele');
+  });
+
+  test('un pedido de la versión 1.0.0 convierte su abono en un pago', () {
+    final viejo = Order.fromMap({
+      'id': 'x',
+      'numero': 3,
+      'cliente': 'Ana',
+      'creado': '2026-10-01T09:00:00.000',
+      'entrega': '2026-10-02T10:00:00.000',
+      'items': [
+        {'nombre': 'Torta', 'cantidad': 1, 'precioUnitario': 40000},
+      ],
+      'abono': 15000,
+    });
+    expect(viejo.deposit, 15000);
+    expect(viejo.payments.single.method, PaymentMethod.otro);
+    expect(viejo.payments.single.date, DateTime(2026, 10, 1, 9));
+    expect(viejo.toMap()['abono'], 15000, reason: 'versiones viejas lo siguen leyendo');
+
+    final reabierto = Order.fromMap(viejo.toMap());
+    expect(reabierto.payments.single.id, viejo.payments.single.id);
+    expect(Order.fromMap({...viejo.toMap(), 'abono': 0, 'pagos': null}).payments, isEmpty);
   });
 
   test('exportar e importar conserva todo', () async {
@@ -183,6 +238,8 @@ void main() {
     expect(other.ingredients['i-cacao']!.stock, 123);
     expect(other.movementsOf('i-cacao').single.reason, 'Conteo');
     expect(other.nextOrderNumber, store.nextOrderNumber);
+    final maria = other.orders.values.firstWhere((o) => o.client == 'María Fernanda');
+    expect(maria.payments.single.method, PaymentMethod.efectivo);
 
     expect(() => other.importData({'app': 'otra'}), throwsFormatException);
   });

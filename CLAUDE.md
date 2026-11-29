@@ -30,7 +30,7 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
   operaciones; las pantallas lo leen con `StoreScope.of(context)` y actúan con
   `StoreScope.read(context)`.
 - Modelos en `lib/models/models.dart` (Ingredient, StockMovement, Recipe, Product,
-  Order, Expense) con `toMap`/`fromMap` y campos de JSON en español.
+  Order con sus Payment, Expense) con `toMap`/`fromMap` y campos de JSON en español.
 - Cálculos puros en `lib/logic/costing.dart` (escalar recetas, costos, margen,
   ingredientes necesarios) y unidades en `lib/core/units.dart`
   (`convertWithDensity` usa los «gramos por taza» del ingrediente; lb = 500 g).
@@ -42,6 +42,10 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
 - Impresión (comandas, producción, recetas): HTML generado en
   `lib/print/print_html.dart` y abierto en pestaña nueva (`lib/web/`, con versión
   vacía `browser_stub.dart` para las pruebas).
+- Pagos: `Order.payments` (JSON `pagos`, con fecha, valor y `medio`); `deposit`
+  es la suma y se sigue guardando como `abono` para respaldos viejos. Un pedido
+  sin `pagos` convierte su `abono` en un pago con medio `otro`. `paymentsBetween`
+  alimenta la sección Caja (`screens/cash_screen.dart`).
 - WhatsApp: `lib/logic/whatsapp.dart` arma el texto y el enlace `wa.me` (celular
   colombiano de 10 cifras → indicativo 57); `screens/whatsapp_dialog.dart` lo
   muestra para editar y lo abre con `openUrl`. No envía nada solo: abre el chat.

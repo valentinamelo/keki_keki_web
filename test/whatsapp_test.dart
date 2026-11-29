@@ -18,7 +18,7 @@ Order pedido({int deposit = 20000, bool delivery = false}) => Order(
         OrderItem(name: 'Torta de chocolate', qty: 1, unitPrice: 37000, notes: 'Feliz día'),
         OrderItem(name: 'Cupcakes x6', qty: 2, unitPrice: 21000),
       ],
-      deposit: deposit,
+      payments: [Payment(id: 'p1', date: DateTime(2026, 12, 1), amount: deposit)],
     );
 
 void main() {

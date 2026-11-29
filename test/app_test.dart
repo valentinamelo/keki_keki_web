@@ -30,6 +30,7 @@ void main() {
     expect(store.lastBackup, isNotNull);
     for (final section in [
       'Pedidos',
+      'Caja',
       'Producción',
       'Productos',
       'Recetas',
@@ -72,6 +73,19 @@ void main() {
       OrderStatus.listo,
     );
 
+    // Registrar el saldo por Nequi: queda pagado.
+    await tester.tap(find.text('Registrar pago'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Nequi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Registrar'));
+    await tester.pumpAndSettle();
+    final maria = store.orders.values.firstWhere((o) => o.client == 'María Fernanda');
+    expect(maria.paid, isTrue);
+    expect(maria.payments.last.method, PaymentMethod.nequi);
+    expect(find.text('Pagado ✓'), findsOneWidget);
+
     // WhatsApp: como ya está listo, propone avisarle al cliente.
     await tester.tap(find.widgetWithText(OutlinedButton, 'WhatsApp'));
     await tester.pumpAndSettle();
@@ -83,6 +97,14 @@ void main() {
 
     await tester.tap(find.byTooltip('Cerrar'));
     await tester.pumpAndSettle();
+
+    // Caja de hoy: efectivo $29.000 y Nequi $18.500 + $29.000.
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationRail), matching: find.text('Caja')));
+    await tester.pumpAndSettle();
+    expect(find.text('Por medio de pago'), findsOneWidget);
+    expect(find.text('\$76.500'), findsWidgets);
+    expect(find.text('\$47.500'), findsOneWidget);
 
     // Cada formulario se abre sin problemas de espacio.
     Future<void> openForm(String section, Finder button) async {

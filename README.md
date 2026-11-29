@@ -35,7 +35,8 @@ al cerrar): `flutter run -d chrome`.
 | Sección | Para qué |
 |---|---|
 | **Inicio** | Aviso si toca descargar un respaldo; ventas, gastos y utilidad del mes; lo que falta por cobrar; próximos pedidos (y atrasados); ingredientes por comprar; gastos por categoría. |
-| **Pedidos** | Crear, editar y seguir pedidos (cliente, canal, fecha y hora, domicilio, productos con personalización, abono). Filtros por estado y fecha, búsqueda, cobrar saldos, imprimir comanda y escribirle al cliente por **WhatsApp** (confirmar el pedido, avisar que está listo o recordar el saldo, con el mensaje ya escrito). Estados: Pendiente → En preparación → Listo → Entregado (o Cancelado). |
+| **Pedidos** | Crear, editar y seguir pedidos (cliente, canal, fecha y hora, domicilio, productos con personalización, abono). Filtros por estado y fecha, búsqueda, registrar pagos (valor, medio y fecha; se pueden borrar si fueron un error), imprimir comanda y escribirle al cliente por **WhatsApp** (confirmar el pedido, avisar que está listo o recordar el saldo, con el mensaje ya escrito). Estados: Pendiente → En preparación → Listo → Entregado (o Cancelado). |
+| **Caja** | Lo que se cobró en un día (hoy, ayer u otro), separado por medio de pago (efectivo, Nequi, Daviplata, transferencia, tarjeta), el efectivo que debería haber, los gastos de ese día y lo cobrado en el mes. |
 | **Producción** | Comandas del día elegido (hoy, mañana…) y los ingredientes que necesitan, comparados con el stock: qué falta comprar. Imprime todas las comandas o la lista de producción. |
 | **Productos** | Lo que se vende, con su receta y cuántas porciones usa. Calcula costo, margen y un precio sugerido (margen del 60 %). |
 | **Recetas** | Ingredientes, preparación y rendimiento. Escala por porciones (×½, ×2, ×3 o cualquier número) o por tamaño de molde redondo; muestra las cantidades como en la receta, en gramos o en la unidad del inventario; calcula costo total y por porción. Se puede imprimir. |
@@ -61,6 +62,10 @@ Pedido (líneas con producto, cantidad y personalización)
   los ingredientes de sus recetas (escaladas) y el pedido guarda lo que se descontó.
   Si se cancela, se devuelve exactamente eso, aunque la receta haya cambiado. Si se
   edita un pedido ya descontado, se ajusta la diferencia. Todo queda en el historial.
+- **Pagos:** cada abono queda con su fecha y su medio. Lo abonado y el saldo del
+  pedido salen de la suma de sus pagos, y la Caja los agrupa por día. Los pedidos
+  de respaldos anteriores, que solo tenían un abono, quedan con un pago en la fecha
+  del pedido y el medio «Otro / sin dato».
 - **Compras:** un gasto marcado como compra de ingrediente suma stock y fija el nuevo
   precio por unidad (valor pagado ÷ cantidad). Borrar o editar la compra lo revierte.
 
@@ -102,7 +107,7 @@ test/
   app_test.dart             Recorrido por todas las secciones y formularios
 ```
 
-Pruebas: `flutter test` (20 pruebas). Análisis: `flutter analyze`.
+Pruebas: `flutter test` (23 pruebas). Análisis: `flutter analyze`.
 
 ## Limitaciones
 
