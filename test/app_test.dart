@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keki_admin_web/core/units.dart';
 import 'package:keki_admin_web/data/storage.dart';
 import 'package:keki_admin_web/data/store.dart';
 import 'package:keki_admin_web/main.dart';
@@ -159,7 +160,7 @@ void main() {
     await tester.tap(find.byTooltip('Editar'));
     await tester.pumpAndSettle();
     expect(find.text('Marcas y presentaciones'), findsOneWidget);
-    await tester.tap(find.text('Agregar presentación'));
+    await tester.tap(find.text('Otra marca o presentación'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Quitar presentación').last);
     await tester.pumpAndSettle();
@@ -168,6 +169,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Todas'));
     await tester.pumpAndSettle();
+
+    // Nuevo ingrediente como en el Excel: nombre, marca, cantidad, unidad y
+    // precio; el valor unitario se calcula solo y el inventario queda en g.
+    await tester.tap(find.text('Nuevo ingrediente'));
+    await tester.pumpAndSettle();
+    expect(find.text('Marca y presentación'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Nombre'), 'Harina integral');
+    await tester.enterText(find.widgetWithText(TextField, 'Marca'), 'Insumos');
+    await tester.enterText(find.widgetWithText(TextField, 'Cantidad'), '1');
+    await tester.tap(find.text('gramos (g)').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('kilos (kg)').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Precio'), '3700');
+    await tester.pumpAndSettle();
+    expect(find.text('\$3,7 por g'), findsOneWidget);
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final integral = store.ingredients.values.firstWhere((i) => i.name == 'Harina integral');
+    expect(integral.unit, Unit.g);
+    expect(integral.unitCost, closeTo(3.7, 1e-9));
+    expect(integral.presentations.single.brand, 'Insumos');
 
     // Reportes: los entregados de ejemplo, por mes y por año.
     await tester.tap(find.descendant(
