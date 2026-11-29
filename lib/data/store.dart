@@ -1,0 +1,376 @@
+// Estado de todo el panel y sus operaciones. Las pantallas leen de aquí y
+// llaman a estos métodos; el Store guarda cada cambio en [Storage] y avisa a
+// la interfaz con notifyListeners().
+
+import 'package:flutter/foundation.dart';
+
+import '../logic/costing.dart';
+import '../models/models.dart';
+import 'sample_data.dart';
+import 'storage.dart';
+
+/// Versión del formato del respaldo JSON.
+const int kBackupVersion = 1;
+
+class AppStore extends ChangeNotifier {
+  AppStore(this._storage);
+
+  final Storage _storage;
+
+  final Map<String, Ingredient> ingredients = {};
+  final Map<String, StockMovement> movements = {};
+  final Map<String, Recipe> recipes = {};
+  final Map<String, Product> products = {};
+  final Map<String, Order> orders = {};
+  final Map<String, Expense> expenses = {};
+
+  String businessName = 'Keki Keki';
+  int _nextOrderNumber = 1;
+  bool loaded = false;
+
+  // -------------------------------------------------------------------------
+  // Carga
+  // -------------------------------------------------------------------------
+
+  /// Lee todo del almacenamiento.
+  Future<void> load() async {
+    final all = await _storage.loadAll();
+    _fill(all);
+    loaded = true;
+    notifyListeners();
+  }
+
+  void _fill(Map<String, Map<String, Map<String, dynamic>>> all) {
+    void each<T>(String c, Map<String, T> target, T Function(Map<String, dynamic>) f) {
+      target.clear();
+      for (final e in (all[c] ?? const {}).entries) {
+        target[e.key] = f(e.value);
+      }
+    }
+
+    each('ingredientes', ingredients, Ingredient.fromMap);
+    each('movimientos', movements, StockMovement.fromMap);
+    each('recetas', recipes, Recipe.fromMap);
+    each('productos', products, Product.fromMap);
+    each('pedidos', orders, Order.fromMap);
+    each('gastos', expenses, Expense.fromMap);
+    final settings = all['ajustes']?['general'];
+    businessName = settings?['negocio'] as String? ?? 'Keki Keki';
+    final maxNumber = orders.values.fold(0, (m, o) => o.number > m ? o.number : m);
+    _nextOrderNumber = (settings?['siguientePedido'] as num?)?.toInt() ?? maxNumber + 1;
+    if (_nextOrderNumber <= maxNumber) _nextOrderNumber = maxNumber + 1;
+  }
+
+  Future<void> _saveSettings() => _storage.put('ajustes', 'general', {
+        'negocio': businessName,
+        'siguientePedido': _nextOrderNumber,
+      });
+
+  Future<void> setBusinessName(String name) async {
+    businessName = name.trim().isEmpty ? 'Keki Keki' : name.trim();
+    await _saveSettings();
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------------------
+  // Listas ordenadas para las pantallas
+  // -------------------------------------------------------------------------
+
+  List<Ingredient> get ingredientList => ingredients.values.toList()
+    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  List<Recipe> get recipeList => recipes.values.toList()
+    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  List<Product> get productList => products.values.toList()
+    ..sort((a, b) {
+      final c = a.category.compareTo(b.category);
+      return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+
+  /// Pedidos por fecha de entrega (los más próximos primero).
+  List<Order> get orderList => orders.values.toList()
+    ..sort((a, b) => a.dueAt.compareTo(b.dueAt));
+
+  /// Gastos del más reciente al más antiguo.
+  List<Expense> get expenseList => expenses.values.toList()
+    ..sort((a, b) => b.date.compareTo(a.date));
+
+  List<StockMovement> movementsOf(String ingredientId) => movements.values
+      .where((m) => m.ingredientId == ingredientId)
+      .toList()
+    ..sort((a, b) => b.date.compareTo(a.date));
+
+  List<Ingredient> get lowStock =>
+      ingredientList.where((i) => i.low).toList();
+
+  RecipeCost costOf(Recipe r) => recipeCost(r, ingredients);
+
+  double? costOfProduct(Product p) => productCost(p, recipes, ingredients);
+
+  /// Productos que usan la receta [recipeId].
+  List<Product> productsUsing(String recipeId) =>
+      products.values.where((p) => p.recipeId == recipeId).toList();
+
+  /// Recetas que usan el ingrediente [ingredientId].
+  List<Recipe> recipesUsing(String ingredientId) => recipes.values
+      .where((r) => r.items.any((i) => i.ingredientId == ingredientId))
+      .toList();
+
+  // -------------------------------------------------------------------------
+  // Inventario
+  // -------------------------------------------------------------------------
+
+  Future<void> saveIngredient(Ingredient i) async {
+    ingredients[i.id] = i;
+    await _storage.put('ingredientes', i.id, i.toMap());
+    notifyListeners();
+  }
+
+  Future<void> deleteIngredient(String id) async {
+    ingredients.remove(id);
+    await _storage.delete('ingredientes', id);
+    notifyListeners();
+  }
+
+  /// Suma [delta] (en la unidad del ingrediente) y deja el movimiento.
+  Future<void> _moveStock(String ingredientId, double delta, String reason,
+      {double? newCost}) async {
+    final ing = ingredients[ingredientId];
+    if (ing == null || delta == 0 && newCost == null) return;
+    final updated = ing.copyWith(stock: ing.stock + delta, costPerUnit: newCost);
+    ingredients[ingredientId] = updated;
+    await _storage.put('ingredientes', ingredientId, updated.toMap());
+    if (delta != 0) {
+      final m = StockMovement(
+        id: newId(),
+        date: DateTime.now(),
+        ingredientId: ingredientId,
+        delta: delta,
+        reason: reason,
+      );
+      movements[m.id] = m;
+      await _storage.put('movimientos', m.id, m.toMap());
+    }
+  }
+
+  /// Ajuste manual después de contar: deja el stock en [newStock].
+  Future<void> setStock(String ingredientId, double newStock, String reason) async {
+    final ing = ingredients[ingredientId];
+    if (ing == null) return;
+    await _moveStock(ingredientId, newStock - ing.stock,
+        reason.trim().isEmpty ? 'Ajuste manual' : reason.trim());
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------------------
+  // Recetas y productos
+  // -------------------------------------------------------------------------
+
+  Future<void> saveRecipe(Recipe r) async {
+    recipes[r.id] = r;
+    await _storage.put('recetas', r.id, r.toMap());
+    notifyListeners();
+  }
+
+  Future<void> deleteRecipe(String id) async {
+    recipes.remove(id);
+    await _storage.delete('recetas', id);
+    // Los productos que la usaban quedan sin receta.
+    for (final p in productsUsing(id)) {
+      final updated = p.copyWith(clearRecipe: true);
+      products[p.id] = updated;
+      await _storage.put('productos', p.id, updated.toMap());
+    }
+    notifyListeners();
+  }
+
+  Future<void> saveProduct(Product p) async {
+    products[p.id] = p;
+    await _storage.put('productos', p.id, p.toMap());
+    notifyListeners();
+  }
+
+  Future<void> deleteProduct(String id) async {
+    products.remove(id);
+    await _storage.delete('productos', id);
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------------------
+  // Pedidos
+  // -------------------------------------------------------------------------
+
+  /// Número que tendrá el próximo pedido.
+  int get nextOrderNumber => _nextOrderNumber;
+
+  /// Crea o actualiza un pedido. Uno nuevo (número 0) recibe el siguiente
+  /// consecutivo. Si el pedido ya había descontado inventario y cambian sus
+  /// productos, se devuelve lo anterior y se descuenta lo nuevo.
+  Future<Order> saveOrder(Order order) async {
+    var o = order;
+    if (o.number == 0) {
+      o = Order.fromMap({...o.toMap(), 'numero': _nextOrderNumber});
+      _nextOrderNumber++;
+      await _saveSettings();
+    }
+    final previous = orders[o.id];
+    if (previous != null && previous.stockApplied) {
+      await _applyStock(previous, sign: 1, reason: 'Pedido #${o.number} (editado)');
+      await _applyStock(o, sign: -1, reason: 'Pedido #${o.number} (editado)');
+      o = o.copyWith(stockApplied: true);
+    }
+    orders[o.id] = o;
+    await _storage.put('pedidos', o.id, o.toMap());
+    notifyListeners();
+    return o;
+  }
+
+  Future<void> deleteOrder(String id) async {
+    final o = orders[id];
+    if (o == null) return;
+    if (o.stockApplied) {
+      await _applyStock(o, sign: 1, reason: 'Pedido #${o.number} borrado');
+    }
+    orders.remove(id);
+    await _storage.delete('pedidos', id);
+    notifyListeners();
+  }
+
+  /// Cambia el estado. Al empezar la preparación se descuentan del
+  /// inventario los ingredientes de sus recetas; si se cancela después, se
+  /// devuelven.
+  Future<Order> setOrderStatus(Order order, OrderStatus status) async {
+    var o = order.copyWith(status: status);
+    final consumes = status == OrderStatus.enPreparacion ||
+        status == OrderStatus.listo ||
+        status == OrderStatus.entregado;
+    if (consumes && !order.stockApplied) {
+      await _applyStock(order, sign: -1, reason: 'Pedido #${order.number}');
+      o = o.copyWith(stockApplied: true);
+    } else if (!consumes && order.stockApplied) {
+      await _applyStock(order,
+          sign: 1,
+          reason: status == OrderStatus.cancelado
+              ? 'Pedido #${order.number} cancelado'
+              : 'Pedido #${order.number} devuelto a pendiente');
+      o = o.copyWith(stockApplied: false);
+    }
+    orders[o.id] = o;
+    await _storage.put('pedidos', o.id, o.toMap());
+    notifyListeners();
+    return o;
+  }
+
+  /// Registra un pago (abono) de [amount].
+  Future<Order> addPayment(Order order, int amount) async {
+    final o = order.copyWith(deposit: order.deposit + amount);
+    orders[o.id] = o;
+    await _storage.put('pedidos', o.id, o.toMap());
+    notifyListeners();
+    return o;
+  }
+
+  Future<void> _applyStock(Order order, {required int sign, required String reason}) async {
+    final needs = ingredientNeeds([order], products, recipes, ingredients);
+    for (final e in needs.entries) {
+      await _moveStock(e.key, sign * e.value, reason);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Gastos
+  // -------------------------------------------------------------------------
+
+  /// Guarda un gasto. Si es una compra de ingrediente, suma la cantidad al
+  /// inventario y actualiza su precio por unidad. Al editar una compra, se
+  /// deshace la anterior primero.
+  Future<void> saveExpense(Expense e) async {
+    final previous = expenses[e.id];
+    if (previous != null && previous.isPurchase) {
+      await _undoPurchase(previous);
+    }
+    if (e.isPurchase) {
+      final ing = ingredients[e.ingredientId];
+      final q = ing?.toStockUnit(e.qty, e.unit);
+      if (ing != null && q != null) {
+        await _moveStock(ing.id, q, 'Compra: ${e.description}',
+            newCost: q > 0 ? e.amount / q : null);
+      }
+    }
+    expenses[e.id] = e;
+    await _storage.put('gastos', e.id, e.toMap());
+    notifyListeners();
+  }
+
+  Future<void> deleteExpense(String id) async {
+    final e = expenses[id];
+    if (e == null) return;
+    if (e.isPurchase) await _undoPurchase(e);
+    expenses.remove(id);
+    await _storage.delete('gastos', id);
+    notifyListeners();
+  }
+
+  Future<void> _undoPurchase(Expense e) async {
+    final ing = ingredients[e.ingredientId];
+    final q = ing?.toStockUnit(e.qty, e.unit);
+    if (ing == null || q == null) return;
+    await _moveStock(ing.id, -q, 'Compra anulada: ${e.description}');
+  }
+
+  // -------------------------------------------------------------------------
+  // Respaldo
+  // -------------------------------------------------------------------------
+
+  /// Todo el contenido, listo para guardarlo como archivo JSON.
+  Map<String, dynamic> exportData() => {
+        'app': 'keki_admin_web',
+        'version': kBackupVersion,
+        'exportado': DateTime.now().toIso8601String(),
+        'ajustes': {'negocio': businessName, 'siguientePedido': _nextOrderNumber},
+        'ingredientes': [for (final i in ingredients.values) i.toMap()],
+        'movimientos': [for (final m in movements.values) m.toMap()],
+        'recetas': [for (final r in recipes.values) r.toMap()],
+        'productos': [for (final p in products.values) p.toMap()],
+        'pedidos': [for (final o in orders.values) o.toMap()],
+        'gastos': [for (final e in expenses.values) e.toMap()],
+      };
+
+  /// Reemplaza TODO con el contenido de un respaldo. Lanza [FormatException]
+  /// si el archivo no es un respaldo del panel.
+  Future<void> importData(Map<String, dynamic> data) async {
+    if (data['app'] != 'keki_admin_web') {
+      throw const FormatException('El archivo no es un respaldo de Keki Admin');
+    }
+    final all = <String, Map<String, Map<String, dynamic>>>{
+      for (final c in kCollections) c: {},
+    };
+    for (final c in kCollections.where((c) => c != 'ajustes')) {
+      for (final raw in (data[c] as List? ?? const [])) {
+        final doc = Map<String, dynamic>.from(raw as Map);
+        all[c]![doc['id'] as String] = doc;
+      }
+    }
+    all['ajustes']!['general'] =
+        Map<String, dynamic>.from(data['ajustes'] as Map? ?? const {});
+    await _storage.clear();
+    for (final c in all.entries) {
+      for (final d in c.value.entries) {
+        await _storage.put(c.key, d.key, d.value);
+      }
+    }
+    _fill(all);
+    notifyListeners();
+  }
+
+  /// Borra todo.
+  Future<void> clearAll() async {
+    await _storage.clear();
+    _fill({});
+    notifyListeners();
+  }
+
+  /// Carga ingredientes, recetas, productos, pedidos y gastos de ejemplo.
+  Future<void> loadSampleData() => importData(buildSampleData());
+}

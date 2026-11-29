@@ -1,0 +1,91 @@
+// Recorrido por todas las secciones del panel con datos de ejemplo.
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:keki_admin_web/data/storage.dart';
+import 'package:keki_admin_web/data/store.dart';
+import 'package:keki_admin_web/main.dart';
+import 'package:keki_admin_web/models/models.dart';
+
+void main() {
+  testWidgets('todas las secciones se abren y un pedido avanza', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final store = AppStore(MemoryStorage());
+    await store.load();
+    await store.loadSampleData();
+    await tester.pumpWidget(KekiAdminApp(store: store));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ventas del mes'), findsOneWidget);
+    for (final section in [
+      'Pedidos',
+      'Producción',
+      'Productos',
+      'Recetas',
+      'Inventario',
+      'Gastos',
+      'Ajustes',
+      'Inicio',
+    ]) {
+      await tester.tap(find.descendant(
+          of: find.byType(NavigationRail), matching: find.text(section)));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: section);
+    }
+
+    // Producción de hoy: el pedido de María Fernanda.
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationRail), matching: find.text('Producción')));
+    await tester.pumpAndSettle();
+    expect(find.text('María Fernanda · Recoge'), findsOneWidget);
+    expect(find.text('Ingredientes necesarios'), findsOneWidget);
+
+    // Recetas: escalar al doble.
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationRail), matching: find.text('Recetas')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('×2'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ingredientes para 24 porciones'), findsOneWidget);
+
+    // Pedidos: avanzar el de María Fernanda (En preparación → Listo).
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationRail), matching: find.text('Pedidos')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('María Fernanda'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Marcar como Listo'));
+    await tester.pumpAndSettle();
+    expect(
+      store.orders.values.firstWhere((o) => o.client == 'María Fernanda').status,
+      OrderStatus.listo,
+    );
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
+
+    // Cada formulario se abre sin problemas de espacio.
+    Future<void> openForm(String section, Finder button) async {
+      await tester.tap(find.descendant(
+          of: find.byType(NavigationRail), matching: find.text(section)));
+      await tester.pumpAndSettle();
+      await tester.tap(button.first);
+      await tester.pumpAndSettle();
+      final error = tester.takeException();
+      // Si falla, muestra qué widget no cupo.
+      if (error is FlutterError) debugPrint(error.toStringDeep());
+      expect(error, isNull, reason: section);
+      await tester.tap(find.text('Cancelar').last);
+      await tester.pumpAndSettle();
+    }
+
+    await openForm('Pedidos', find.text('Nuevo pedido'));
+    await openForm('Productos', find.byTooltip('Editar'));
+    await openForm('Recetas', find.byTooltip('Editar'));
+    await openForm('Inventario', find.byTooltip('Editar'));
+    await openForm('Inventario', find.text('Compra'));
+    await openForm('Gastos', find.text('Nuevo gasto'));
+  });
+}

@@ -1,0 +1,597 @@
+// Modelos del panel: ingredientes, recetas, productos, pedidos, gastos y
+// movimientos de inventario. Cada uno se convierte a/desde un mapa JSON para
+// guardarlo en el navegador y para el respaldo.
+
+import 'dart:math';
+
+import '../core/units.dart';
+
+final _random = Random();
+
+/// Id único y corto: tiempo + azar («m3k9x2-a81f»).
+String newId() =>
+    '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-'
+    '${_random.nextInt(0xFFFF).toRadixString(16).padLeft(4, '0')}';
+
+double _d(Object? v, [double fallback = 0]) =>
+    v is num ? v.toDouble() : fallback;
+int _i(Object? v, [int fallback = 0]) => v is num ? v.round() : fallback;
+DateTime? _date(Object? v) => v is String ? DateTime.tryParse(v) : null;
+
+// ---------------------------------------------------------------------------
+// Inventario
+// ---------------------------------------------------------------------------
+
+/// Insumo de cocina (harina, huevos, cajas…). El stock y el costo se llevan
+/// en [unit]: si la harina se lleva en kg, [stock] son kilos y [costPerUnit]
+/// es el precio de un kilo.
+class Ingredient {
+  const Ingredient({
+    required this.id,
+    required this.name,
+    required this.unit,
+    this.stock = 0,
+    this.minStock = 0,
+    this.costPerUnit = 0,
+    this.supplier = '',
+    this.gramsPerCup = 0,
+  });
+
+  final String id;
+  final String name;
+  final Unit unit;
+  final double stock;
+
+  /// Cuánto pesa una taza (0 = no se sabe). Permite usar tazas o
+  /// cucharadas en la receta aunque el inventario se lleve en gramos o kilos.
+  final double gramsPerCup;
+
+  /// Convierte [value] de [from] a la unidad del inventario, usando
+  /// [gramsPerCup] si hace falta. `null` si no se puede.
+  double? toStockUnit(double value, Unit from) =>
+      convertWithDensity(value, from, unit, gramsPerCup: gramsPerCup);
+
+  /// Convierte [value] de [from] a [to] para este ingrediente.
+  double? convertQty(double value, Unit from, Unit to) =>
+      convertWithDensity(value, from, to, gramsPerCup: gramsPerCup);
+
+  /// Con este stock o menos sale el aviso de «por comprar».
+  final double minStock;
+
+  /// Precio de una [unit], tomado de la última compra.
+  final double costPerUnit;
+  final String supplier;
+
+  bool get low => stock <= minStock;
+
+  /// Valor del stock actual.
+  double get stockValue => stock < 0 ? 0 : stock * costPerUnit;
+
+  Ingredient copyWith({
+    String? name,
+    Unit? unit,
+    double? stock,
+    double? minStock,
+    double? costPerUnit,
+    String? supplier,
+    double? gramsPerCup,
+  }) =>
+      Ingredient(
+        id: id,
+        name: name ?? this.name,
+        unit: unit ?? this.unit,
+        stock: stock ?? this.stock,
+        minStock: minStock ?? this.minStock,
+        costPerUnit: costPerUnit ?? this.costPerUnit,
+        supplier: supplier ?? this.supplier,
+        gramsPerCup: gramsPerCup ?? this.gramsPerCup,
+      );
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'nombre': name,
+        'unidad': unit.name,
+        'stock': stock,
+        'stockMinimo': minStock,
+        'costoUnidad': costPerUnit,
+        'proveedor': supplier,
+        'gramosPorTaza': gramsPerCup,
+      };
+
+  factory Ingredient.fromMap(Map<String, dynamic> m) => Ingredient(
+        id: m['id'] as String,
+        name: m['nombre'] as String? ?? '',
+        unit: Unit.fromName(m['unidad']),
+        stock: _d(m['stock']),
+        minStock: _d(m['stockMinimo']),
+        costPerUnit: _d(m['costoUnidad']),
+        supplier: m['proveedor'] as String? ?? '',
+        gramsPerCup: _d(m['gramosPorTaza']),
+      );
+}
+
+/// Cambio en el stock de un ingrediente, para llevar el historial.
+class StockMovement {
+  const StockMovement({
+    required this.id,
+    required this.date,
+    required this.ingredientId,
+    required this.delta,
+    required this.reason,
+  });
+
+  final String id;
+  final DateTime date;
+  final String ingredientId;
+
+  /// Cantidad en la unidad del ingrediente: positiva entra, negativa sale.
+  final double delta;
+
+  /// «Compra», «Pedido #12», «Ajuste manual»…
+  final String reason;
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'fecha': date.toIso8601String(),
+        'ingredienteId': ingredientId,
+        'cantidad': delta,
+        'motivo': reason,
+      };
+
+  factory StockMovement.fromMap(Map<String, dynamic> m) => StockMovement(
+        id: m['id'] as String,
+        date: _date(m['fecha']) ?? DateTime.now(),
+        ingredientId: m['ingredienteId'] as String? ?? '',
+        delta: _d(m['cantidad']),
+        reason: m['motivo'] as String? ?? '',
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Recetas y productos
+// ---------------------------------------------------------------------------
+
+/// Ingrediente dentro de una receta, en la unidad en que se mide al cocinar
+/// (puede ser distinta a la del inventario: tazas vs. kilos).
+class RecipeItem {
+  const RecipeItem({
+    required this.ingredientId,
+    required this.qty,
+    required this.unit,
+  });
+
+  final String ingredientId;
+  final double qty;
+  final Unit unit;
+
+  Map<String, dynamic> toMap() =>
+      {'ingredienteId': ingredientId, 'cantidad': qty, 'unidad': unit.name};
+
+  factory RecipeItem.fromMap(Map<String, dynamic> m) => RecipeItem(
+        ingredientId: m['ingredienteId'] as String? ?? '',
+        qty: _d(m['cantidad']),
+        unit: Unit.fromName(m['unidad']),
+      );
+}
+
+/// Receta base: rinde [portions] porciones con las cantidades de [items].
+class Recipe {
+  const Recipe({
+    required this.id,
+    required this.name,
+    required this.portions,
+    this.yieldNote = '',
+    this.items = const [],
+    this.steps = '',
+    this.notes = '',
+  });
+
+  final String id;
+  final String name;
+
+  /// Porciones que rinde la receta tal como está escrita.
+  final int portions;
+
+  /// Detalle del rendimiento: «molde redondo de 20 cm».
+  final String yieldNote;
+  final List<RecipeItem> items;
+  final String steps;
+  final String notes;
+
+  Recipe copyWith({
+    String? name,
+    int? portions,
+    String? yieldNote,
+    List<RecipeItem>? items,
+    String? steps,
+    String? notes,
+  }) =>
+      Recipe(
+        id: id,
+        name: name ?? this.name,
+        portions: portions ?? this.portions,
+        yieldNote: yieldNote ?? this.yieldNote,
+        items: items ?? this.items,
+        steps: steps ?? this.steps,
+        notes: notes ?? this.notes,
+      );
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'nombre': name,
+        'porciones': portions,
+        'rendimiento': yieldNote,
+        'ingredientes': [for (final i in items) i.toMap()],
+        'preparacion': steps,
+        'notas': notes,
+      };
+
+  factory Recipe.fromMap(Map<String, dynamic> m) => Recipe(
+        id: m['id'] as String,
+        name: m['nombre'] as String? ?? '',
+        portions: _i(m['porciones'], 1).clamp(1, 100000),
+        yieldNote: m['rendimiento'] as String? ?? '',
+        items: [
+          for (final i in (m['ingredientes'] as List? ?? const []))
+            RecipeItem.fromMap(Map<String, dynamic>.from(i as Map)),
+        ],
+        steps: m['preparacion'] as String? ?? '',
+        notes: m['notas'] as String? ?? '',
+      );
+}
+
+/// Lo que se vende. Si tiene [recipeId], una unidad del producto usa
+/// [portions] porciones de esa receta (una torta de 20 personas = 20
+/// porciones), y eso permite calcular su costo y descontar el inventario.
+class Product {
+  const Product({
+    required this.id,
+    required this.name,
+    required this.price,
+    this.category = '',
+    this.recipeId,
+    this.portions = 1,
+    this.extraCost = 0,
+    this.active = true,
+  });
+
+  final String id;
+  final String name;
+  final int price;
+  final String category;
+  final String? recipeId;
+  final double portions;
+
+  /// Costos que no están en la receta: caja, base, topper…
+  final int extraCost;
+  final bool active;
+
+  Product copyWith({
+    String? name,
+    int? price,
+    String? category,
+    String? recipeId,
+    bool clearRecipe = false,
+    double? portions,
+    int? extraCost,
+    bool? active,
+  }) =>
+      Product(
+        id: id,
+        name: name ?? this.name,
+        price: price ?? this.price,
+        category: category ?? this.category,
+        recipeId: clearRecipe ? null : recipeId ?? this.recipeId,
+        portions: portions ?? this.portions,
+        extraCost: extraCost ?? this.extraCost,
+        active: active ?? this.active,
+      );
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'nombre': name,
+        'precio': price,
+        'categoria': category,
+        'recetaId': recipeId,
+        'porciones': portions,
+        'costoExtra': extraCost,
+        'activo': active,
+      };
+
+  factory Product.fromMap(Map<String, dynamic> m) => Product(
+        id: m['id'] as String,
+        name: m['nombre'] as String? ?? '',
+        price: _i(m['precio']),
+        category: m['categoria'] as String? ?? '',
+        recipeId: m['recetaId'] as String?,
+        portions: _d(m['porciones'], 1),
+        extraCost: _i(m['costoExtra']),
+        active: m['activo'] as bool? ?? true,
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Pedidos
+// ---------------------------------------------------------------------------
+
+/// Estados de un pedido, en orden.
+enum OrderStatus {
+  pendiente('Pendiente'),
+  enPreparacion('En preparación'),
+  listo('Listo'),
+  entregado('Entregado'),
+  cancelado('Cancelado');
+
+  const OrderStatus(this.label);
+  final String label;
+
+  static OrderStatus fromName(Object? n) => OrderStatus.values
+      .firstWhere((s) => s.name == n, orElse: () => OrderStatus.pendiente);
+
+  static const flow = [pendiente, enPreparacion, listo, entregado];
+
+  /// Siguiente paso del flujo, o `null` si ya terminó.
+  OrderStatus? get next {
+    final i = flow.indexOf(this);
+    return i >= 0 && i < flow.length - 1 ? flow[i + 1] : null;
+  }
+
+  /// Un pedido abierto todavía se está trabajando.
+  bool get isOpen => this != entregado && this != cancelado;
+
+  /// Texto corto del botón que lleva un pedido a este estado.
+  String get actionLabel => switch (this) {
+        enPreparacion => 'Empezar',
+        listo => 'Marcar listo',
+        entregado => 'Entregar',
+        pendiente => 'Reabrir',
+        cancelado => 'Cancelar',
+      };
+}
+
+/// Por dónde llegó el pedido.
+enum OrderChannel {
+  whatsapp('WhatsApp'),
+  instagram('Instagram'),
+  tienda('En la tienda'),
+  telefono('Llamada'),
+  otro('Otro');
+
+  const OrderChannel(this.label);
+  final String label;
+
+  static OrderChannel fromName(Object? n) => OrderChannel.values
+      .firstWhere((c) => c.name == n, orElse: () => OrderChannel.whatsapp);
+}
+
+/// Línea de un pedido. Copia nombre y precio del producto para que el pedido
+/// no cambie si después se edita el catálogo.
+class OrderItem {
+  const OrderItem({
+    this.productId,
+    required this.name,
+    required this.qty,
+    required this.unitPrice,
+    this.notes = '',
+  });
+
+  final String? productId;
+  final String name;
+  final int qty;
+  final int unitPrice;
+
+  /// Personalización: sabor, mensaje, decoración…
+  final String notes;
+
+  int get subtotal => qty * unitPrice;
+
+  Map<String, dynamic> toMap() => {
+        'productoId': productId,
+        'nombre': name,
+        'cantidad': qty,
+        'precioUnitario': unitPrice,
+        'notas': notes,
+      };
+
+  factory OrderItem.fromMap(Map<String, dynamic> m) => OrderItem(
+        productId: m['productoId'] as String?,
+        name: m['nombre'] as String? ?? '',
+        qty: _i(m['cantidad'], 1),
+        unitPrice: _i(m['precioUnitario']),
+        notes: m['notas'] as String? ?? '',
+      );
+}
+
+/// Pedido de un cliente.
+class Order {
+  const Order({
+    required this.id,
+    required this.number,
+    required this.client,
+    this.phone = '',
+    this.channel = OrderChannel.whatsapp,
+    required this.createdAt,
+    required this.dueAt,
+    this.delivery = false,
+    this.address = '',
+    this.deliveryFee = 0,
+    this.items = const [],
+    this.deposit = 0,
+    this.status = OrderStatus.pendiente,
+    this.stockApplied = false,
+    this.notes = '',
+  });
+
+  final String id;
+
+  /// Número consecutivo para la comanda: #1, #2…
+  final int number;
+  final String client;
+  final String phone;
+  final OrderChannel channel;
+  final DateTime createdAt;
+
+  /// Fecha y hora de entrega.
+  final DateTime dueAt;
+
+  /// `true` a domicilio; `false` lo recogen.
+  final bool delivery;
+  final String address;
+  final int deliveryFee;
+  final List<OrderItem> items;
+
+  /// Lo que el cliente ya pagó (abono).
+  final int deposit;
+  final OrderStatus status;
+
+  /// `true` si ya se descontaron sus ingredientes del inventario.
+  final bool stockApplied;
+  final String notes;
+
+  int get subtotal => items.fold(0, (s, i) => s + i.subtotal);
+  int get total => subtotal + deliveryFee;
+
+  /// Lo que falta por cobrar.
+  int get balance => max(0, total - deposit);
+  bool get paid => deposit >= total;
+
+  Order copyWith({
+    String? client,
+    String? phone,
+    OrderChannel? channel,
+    DateTime? dueAt,
+    bool? delivery,
+    String? address,
+    int? deliveryFee,
+    List<OrderItem>? items,
+    int? deposit,
+    OrderStatus? status,
+    bool? stockApplied,
+    String? notes,
+  }) =>
+      Order(
+        id: id,
+        number: number,
+        client: client ?? this.client,
+        phone: phone ?? this.phone,
+        channel: channel ?? this.channel,
+        createdAt: createdAt,
+        dueAt: dueAt ?? this.dueAt,
+        delivery: delivery ?? this.delivery,
+        address: address ?? this.address,
+        deliveryFee: deliveryFee ?? this.deliveryFee,
+        items: items ?? this.items,
+        deposit: deposit ?? this.deposit,
+        status: status ?? this.status,
+        stockApplied: stockApplied ?? this.stockApplied,
+        notes: notes ?? this.notes,
+      );
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'numero': number,
+        'cliente': client,
+        'telefono': phone,
+        'canal': channel.name,
+        'creado': createdAt.toIso8601String(),
+        'entrega': dueAt.toIso8601String(),
+        'domicilio': delivery,
+        'direccion': address,
+        'valorDomicilio': deliveryFee,
+        'items': [for (final i in items) i.toMap()],
+        'abono': deposit,
+        'estado': status.name,
+        'stockAplicado': stockApplied,
+        'notas': notes,
+      };
+
+  factory Order.fromMap(Map<String, dynamic> m) => Order(
+        id: m['id'] as String,
+        number: _i(m['numero']),
+        client: m['cliente'] as String? ?? '',
+        phone: m['telefono'] as String? ?? '',
+        channel: OrderChannel.fromName(m['canal']),
+        createdAt: _date(m['creado']) ?? DateTime.now(),
+        dueAt: _date(m['entrega']) ?? DateTime.now(),
+        delivery: m['domicilio'] as bool? ?? false,
+        address: m['direccion'] as String? ?? '',
+        deliveryFee: _i(m['valorDomicilio']),
+        items: [
+          for (final i in (m['items'] as List? ?? const []))
+            OrderItem.fromMap(Map<String, dynamic>.from(i as Map)),
+        ],
+        deposit: _i(m['abono']),
+        status: OrderStatus.fromName(m['estado']),
+        stockApplied: m['stockAplicado'] as bool? ?? false,
+        notes: m['notas'] as String? ?? '',
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Gastos
+// ---------------------------------------------------------------------------
+
+/// Categorías de gastos.
+const List<String> kExpenseCategories = [
+  'Ingredientes',
+  'Empaques',
+  'Servicios',
+  'Arriendo',
+  'Transporte',
+  'Salarios',
+  'Equipos',
+  'Publicidad',
+  'Otros',
+];
+
+/// Gasto del negocio. Si es una compra de un ingrediente ([ingredientId]),
+/// al guardarlo suma [qty] [unit] al inventario y actualiza su costo.
+class Expense {
+  const Expense({
+    required this.id,
+    required this.date,
+    required this.category,
+    required this.description,
+    required this.amount,
+    this.supplier = '',
+    this.ingredientId,
+    this.qty = 0,
+    this.unit = Unit.g,
+  });
+
+  final String id;
+  final DateTime date;
+  final String category;
+  final String description;
+  final int amount;
+  final String supplier;
+  final String? ingredientId;
+  final double qty;
+  final Unit unit;
+
+  bool get isPurchase => ingredientId != null && qty > 0;
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'fecha': date.toIso8601String(),
+        'categoria': category,
+        'descripcion': description,
+        'valor': amount,
+        'proveedor': supplier,
+        'ingredienteId': ingredientId,
+        'cantidad': qty,
+        'unidad': unit.name,
+      };
+
+  factory Expense.fromMap(Map<String, dynamic> m) => Expense(
+        id: m['id'] as String,
+        date: _date(m['fecha']) ?? DateTime.now(),
+        category: m['categoria'] as String? ?? 'Otros',
+        description: m['descripcion'] as String? ?? '',
+        amount: _i(m['valor']),
+        supplier: m['proveedor'] as String? ?? '',
+        ingredientId: m['ingredienteId'] as String?,
+        qty: _d(m['cantidad']),
+        unit: Unit.fromName(m['unidad']),
+      );
+}

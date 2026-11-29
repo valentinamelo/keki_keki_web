@@ -1,0 +1,110 @@
+# Keki Keki — Panel de administración web (local)
+
+Panel en el navegador para manejar la pastelería: pedidos y comandas, producción
+del día, inventario, gastos, recetas con escalado y costos, y productos con margen.
+Es independiente de la app móvil: no usa Firebase ni internet, y los datos viven en
+el navegador del computador donde se usa.
+
+Hecho con Flutter web. Base de datos local: IndexedDB del navegador (paquete `hive_ce`).
+
+## Cómo abrirlo
+
+**Doble clic en `abrir_panel.command`** (en Finder). Compila la versión web si hace
+falta, la sirve en <http://localhost:8787> y la abre en Chrome. Deja abierta la
+ventana de Terminal mientras usas el panel.
+
+> La primera vez macOS puede bloquearlo: clic derecho › Abrir › Abrir.
+
+Para desarrollar (recarga en caliente, pero **con datos temporales** que se borran
+al cerrar): `flutter run -d chrome`.
+
+### Dónde quedan los datos (importante)
+
+- Se guardan en el navegador **para esa dirección** (`http://localhost:8787`). Si
+  abres el panel en otro puerto, otro navegador u otro computador, empieza vacío.
+- Si borras los datos de navegación de Chrome («Cookies y otros datos de sitios»),
+  se pierden.
+- Por eso: **Ajustes › Descargar respaldo** cada semana, y guarda el archivo `.json`
+  en Drive o en una memoria. **Restaurar respaldo** lo vuelve a cargar.
+- Para probar sin miedo: **Ajustes › Cargar ejemplos** (reemplaza lo que haya).
+
+## Qué hace cada sección
+
+| Sección | Para qué |
+|---|---|
+| **Inicio** | Ventas, gastos y utilidad del mes; lo que falta por cobrar; próximos pedidos (y atrasados); ingredientes por comprar; gastos por categoría. |
+| **Pedidos** | Crear, editar y seguir pedidos (cliente, canal, fecha y hora, domicilio, productos con personalización, abono). Filtros por estado y fecha, búsqueda, cobrar saldos, imprimir comanda. Estados: Pendiente → En preparación → Listo → Entregado (o Cancelado). |
+| **Producción** | Comandas del día elegido (hoy, mañana…) y los ingredientes que necesitan, comparados con el stock: qué falta comprar. Imprime todas las comandas o la lista de producción. |
+| **Productos** | Lo que se vende, con su receta y cuántas porciones usa. Calcula costo, margen y un precio sugerido (margen del 60 %). |
+| **Recetas** | Ingredientes, preparación y rendimiento. Escala por porciones (×½, ×2, ×3 o cualquier número) o por tamaño de molde redondo; muestra las cantidades como en la receta, en gramos o en la unidad del inventario; calcula costo total y por porción. Se puede imprimir. |
+| **Inventario** | Ingredientes con stock, mínimo para avisar, precio por unidad, valor en bodega. Registrar compras, ajustar por conteo e historial de movimientos. |
+| **Gastos** | Gastos por mes y categoría; exportar a Excel (CSV). Una compra de ingrediente suma la cantidad al inventario y actualiza su precio. |
+| **Ajustes** | Nombre del negocio (sale en las comandas), respaldo, datos de ejemplo y borrar todo. |
+
+## Cómo se conectan las piezas
+
+```
+Ingrediente (stock, precio por unidad, gramos por taza)
+   ↑ lo usa
+Receta (rinde N porciones; cada ingrediente en su unidad: tazas, g, cdta…)
+   ↑ la usa
+Producto (precio; usa P porciones de la receta + costo extra de empaque)
+   ↑ se vende en
+Pedido (líneas con producto, cantidad y personalización)
+```
+
+- **Costo de un producto** = costo de la receta ÷ porciones de la receta × porciones
+  que usa el producto + costo extra.
+- **Inventario automático:** cuando un pedido pasa a **En preparación**, se descuentan
+  los ingredientes de sus recetas (escaladas). Si se cancela, se devuelven. Si se edita
+  un pedido ya descontado, se ajusta la diferencia. Todo queda en el historial.
+- **Compras:** un gasto marcado como compra de ingrediente suma stock y fija el nuevo
+  precio por unidad (valor pagado ÷ cantidad). Borrar o editar la compra lo revierte.
+
+### Unidades y conversión
+
+- Peso: g, kg, lb (500 g, la libra colombiana), oz. Volumen: ml, l, taza (240 ml),
+  cda (15 ml), cdta (5 ml). Conteo: unidad.
+- Dentro del mismo tipo se convierte siempre (1,5 kg = 1500 g; 3 cdta = 1 cda).
+- Entre volumen y peso hace falta saber cuánto pesa una taza del ingrediente:
+  **gramos por taza** en el inventario (harina ≈ 125, azúcar ≈ 200, cacao ≈ 85,
+  mantequilla ≈ 227). Con eso una receta puede decir «2 tazas de harina» aunque la
+  harina se lleve en kilos. Si falta ese dato, la receta lo avisa.
+- Escalar por molde redondo usa el área: de 20 cm a 25 cm multiplica por (25 ÷ 20)².
+
+## Estructura del código
+
+```
+lib/
+  main.dart                 Arranque: abre la base local y monta la app
+  core/
+    format.dart             Pesos ($58.000), fechas en español, números con coma
+    units.dart              Unidades y conversiones (con gramos por taza)
+    theme.dart              Colores y tema de Keki Keki
+  models/models.dart        Ingrediente, Movimiento, Receta, Producto, Pedido, Gasto
+  logic/costing.dart        Escalar recetas, costos, márgenes e ingredientes necesarios
+  data/
+    storage.dart            Guardado en IndexedDB (Hive) o en memoria (pruebas)
+    store.dart              Estado de la app y todas las operaciones (inventario, pedidos…)
+    sample_data.dart        Datos de ejemplo
+  print/print_html.dart     Páginas para imprimir: comandas, producción, recetas
+  web/                      Descargar archivo, abrir archivo, imprimir (navegador)
+  widgets/common.dart       Componentes compartidos
+  screens/                  Una pantalla por sección + formularios
+test/
+  logic_test.dart           Unidades, escalado, costos, ingredientes necesarios
+  store_test.dart           Inventario con pedidos y compras, consecutivos, respaldo
+  app_test.dart             Recorrido por todas las secciones y formularios
+```
+
+Pruebas: `flutter test` (13 pruebas). Análisis: `flutter analyze`.
+
+## Limitaciones
+
+- Un solo computador y un solo navegador (es local por diseño). Para usarlo desde
+  varios equipos habría que pasar los datos a un servidor o a Firebase.
+- No convierte entre unidades y peso (por ejemplo «1 huevo = 50 g»): los ingredientes
+  por unidad se llevan siempre en unidades.
+- El precio de un ingrediente es el de la última compra (no un promedio).
+- Imprimir abre una pestaña nueva: si Chrome bloquea ventanas emergentes, hay que
+  permitirlas para `localhost`.

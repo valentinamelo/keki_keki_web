@@ -1,0 +1,29 @@
+# Panel web de administración de Keki Keki (local, sin Firebase).
+name: keki_admin_web
+description: "Keki Keki - Panel de administración web (local)"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  # Base de datos local en el navegador (IndexedDB).
+  hive_ce: ^2.24.0
+  hive_ce_flutter: ^2.6.0
+  # Descargar el respaldo, abrir archivos e imprimir comandas.
+  web: ^1.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/logo.png
