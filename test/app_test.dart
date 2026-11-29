@@ -106,6 +106,18 @@ void main() {
     expect(find.text('\$76.500'), findsWidgets);
     expect(find.text('\$47.500'), findsOneWidget);
 
+    // Ajustes › Costos: guardar el valor de la hora recalcula los productos.
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationRail), matching: find.text('Ajustes')));
+    await tester.pumpAndSettle();
+    expect(find.text('Costos'), findsOneWidget);
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Valor de tu hora de trabajo'), '10000');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar').at(1));
+    await tester.pumpAndSettle();
+    expect(store.costSettings.hourlyRate, 10000);
+    expect(store.costSettings.overheadRate, closeTo(0.1, 1e-9));
+
     // Cada formulario se abre sin problemas de espacio.
     Future<void> openForm(String section, Finder button) async {
       await tester.tap(find.descendant(

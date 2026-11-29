@@ -29,6 +29,9 @@ class AppStore extends ChangeNotifier {
 
   String businessName = 'Keki Keki';
 
+  /// Valor de la hora de trabajo y costos indirectos (Ajustes › Costos).
+  CostSettings costSettings = CostSettings.none;
+
   /// Cuándo se descargó el último respaldo (`null` = nunca).
   DateTime? lastBackup;
   int _nextOrderNumber = 1;
@@ -62,6 +65,10 @@ class AppStore extends ChangeNotifier {
     each('gastos', expenses, Expense.fromMap);
     final settings = all['ajustes']?['general'];
     businessName = settings?['negocio'] as String? ?? 'Keki Keki';
+    costSettings = CostSettings(
+      hourlyRate: (settings?['valorHora'] as num?)?.round() ?? 0,
+      overheadRate: (settings?['indirectos'] as num?)?.toDouble() ?? 0,
+    );
     final backup = settings?['ultimoRespaldo'];
     lastBackup = backup is String ? DateTime.tryParse(backup) : null;
     final maxNumber = orders.values.fold(0, (m, o) => o.number > m ? o.number : m);
@@ -72,8 +79,16 @@ class AppStore extends ChangeNotifier {
   Future<void> _saveSettings() => _storage.put('ajustes', 'general', {
         'negocio': businessName,
         'siguientePedido': _nextOrderNumber,
+        'valorHora': costSettings.hourlyRate,
+        'indirectos': costSettings.overheadRate,
         if (lastBackup != null) 'ultimoRespaldo': lastBackup!.toIso8601String(),
       });
+
+  Future<void> setCostSettings(CostSettings s) async {
+    costSettings = s;
+    await _saveSettings();
+    notifyListeners();
+  }
 
   Future<void> setBusinessName(String name) async {
     businessName = name.trim().isEmpty ? 'Keki Keki' : name.trim();
@@ -138,7 +153,11 @@ class AppStore extends ChangeNotifier {
 
   RecipeCost costOf(Recipe r) => recipeCost(r, ingredients);
 
-  double? costOfProduct(Product p) => productCost(p, recipes, ingredients);
+  double? costOfProduct(Product p) =>
+      productCost(p, recipes, ingredients, costSettings);
+
+  ProductCost? costDetailOf(Product p) =>
+      productCostDetail(p, recipes, ingredients, costSettings);
 
   /// Productos que usan la receta [recipeId].
   List<Product> productsUsing(String recipeId) =>
@@ -405,6 +424,8 @@ class AppStore extends ChangeNotifier {
       'ajustes': {
         'negocio': businessName,
         'siguientePedido': _nextOrderNumber,
+        'valorHora': costSettings.hourlyRate,
+        'indirectos': costSettings.overheadRate,
         'ultimoRespaldo': when,
       },
       'ingredientes': [for (final i in ingredients.values) i.toMap()],

@@ -2,6 +2,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keki_admin_web/core/units.dart';
+import 'package:keki_admin_web/logic/costing.dart';
 import 'package:keki_admin_web/data/storage.dart';
 import 'package:keki_admin_web/data/store.dart';
 import 'package:keki_admin_web/models/models.dart';
@@ -223,6 +224,30 @@ void main() {
     final reabierto = Order.fromMap(viejo.toMap());
     expect(reabierto.payments.single.id, viejo.payments.single.id);
     expect(Order.fromMap({...viejo.toMap(), 'abono': 0, 'pagos': null}).payments, isEmpty);
+  });
+
+  test('los costos de Ajustes se guardan, viajan en el respaldo y cambian el costo', () async {
+    final store = await sampleStore();
+    final torta = store.products['p-choc-12']!;
+    expect(torta.laborMinutes, 45);
+    final antes = store.costOfProduct(torta)!;
+
+    await store.setCostSettings(const CostSettings(hourlyRate: 12000, overheadRate: 0.2));
+    final despues = store.costDetailOf(torta)!;
+    expect(despues.labor, closeTo(9000, 0.01));
+    expect(despues.overhead, closeTo(despues.ingredients * 0.2, 0.01));
+    expect(despues.total, greaterThan(antes));
+
+    final otro = AppStore(MemoryStorage());
+    await otro.load();
+    await otro.importData(store.exportData());
+    expect(otro.costSettings.hourlyRate, 12000);
+    expect(otro.costSettings.overheadRate, 0.2);
+    expect(otro.costOfProduct(otro.products['p-choc-12']!), closeTo(despues.total, 0.01));
+
+    // Un producto de la versión 1.0.0 no tiene minutos: cuenta como 0.
+    final viejo = Map.of(torta.toMap())..remove('minutosTrabajo');
+    expect(Product.fromMap(viejo).laborMinutes, 0);
   });
 
   test('exportar e importar conserva todo', () async {

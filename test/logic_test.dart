@@ -68,6 +68,31 @@ void main() {
     expect(suggestedPrice(cost, 0.6), 25000); // 9850 ÷ 0,4 = 24.625 → 25.000
   });
 
+  test('el costo completo suma indirectos y mano de obra', () {
+    const torta = Product(
+        id: 'p',
+        name: 'Torta 20',
+        price: 20000,
+        recipeId: 'r',
+        portions: 24,
+        extraCost: 2000,
+        laborMinutes: 45);
+    // Sin configurar, solo ingredientes y empaque (como en la versión 1.0.0).
+    expect(productCost(torta, {'r': recipe}, ingredients), closeTo(9850, 0.01));
+
+    const ajustes = CostSettings(hourlyRate: 8000, overheadRate: 0.1);
+    final d = productCostDetail(torta, {'r': recipe}, ingredients, ajustes)!;
+    expect(d.ingredients, closeTo(7850, 0.01));
+    expect(d.overhead, closeTo(785, 0.01)); // 10 % de los ingredientes
+    expect(d.extra, 2000);
+    expect(d.labor, closeTo(6000, 0.01)); // 45 min a $8.000 la hora
+    expect(d.total, closeTo(16635, 0.01));
+    expect(productCost(torta, {'r': recipe}, ingredients, ajustes), d.total);
+
+    const sinReceta = Product(id: 's', name: 'Gaseosa', price: 3000);
+    expect(productCostDetail(sinReceta, {'r': recipe}, ingredients, ajustes), isNull);
+  });
+
   test('avisa cuando no se puede convertir un ingrediente', () {
     const sinDensidad = Ingredient(id: 'a', name: 'Azúcar', unit: Unit.kg, costPerUnit: 4500);
     const r = Recipe(id: 'x', name: 'X', portions: 1, items: [

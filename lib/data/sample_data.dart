@@ -121,7 +121,12 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
     'app': 'keki_admin_web',
     'version': 1,
     'exportado': today.toIso8601String(),
-    'ajustes': {'negocio': 'Keki Keki', 'siguientePedido': orders.length + 1},
+    'ajustes': {
+      'negocio': 'Keki Keki',
+      'siguientePedido': orders.length + 1,
+      'valorHora': 8000,
+      'indirectos': 0.1,
+    },
     'ingredientes': [
       ing('i-harina', 'Harina de trigo', 'kg', 8, 3, 4000, cup: 125, supplier: 'Mayorista'),
       ing('i-azucar', 'Azúcar', 'kg', 6, 3, 4500, cup: 200, supplier: 'Mayorista'),
@@ -239,12 +244,12 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
       },
     ],
     'productos': [
-      {'id': 'p-choc-12', 'nombre': 'Torta de chocolate 10-12 pers.', 'precio': 37000, 'categoria': 'Tortas', 'recetaId': 'r-choc', 'porciones': 12, 'costoExtra': 3700, 'activo': true},
-      {'id': 'p-choc-20', 'nombre': 'Torta de chocolate 18-20 pers.', 'precio': 58000, 'categoria': 'Tortas', 'recetaId': 'r-choc', 'porciones': 20, 'costoExtra': 3700, 'activo': true},
-      {'id': 'p-vain-12', 'nombre': 'Torta de vainilla 10-12 pers.', 'precio': 35000, 'categoria': 'Tortas', 'recetaId': 'r-vain', 'porciones': 12, 'costoExtra': 3700, 'activo': true},
-      {'id': 'p-tres-12', 'nombre': 'Torta tres leches 10-12 pers.', 'precio': 37000, 'categoria': 'Tortas', 'recetaId': 'r-tres', 'porciones': 12, 'costoExtra': 2500, 'activo': true},
-      {'id': 'p-cup-6', 'nombre': 'Cupcakes de vainilla x6', 'precio': 21000, 'categoria': 'Cupcakes', 'recetaId': 'r-cup', 'porciones': 6, 'costoExtra': 2000, 'activo': true},
-      {'id': 'p-gall-12', 'nombre': 'Galletas con chips x12', 'precio': 20000, 'categoria': 'Galletas', 'recetaId': 'r-gall', 'porciones': 12, 'costoExtra': 1500, 'activo': true},
+      {'id': 'p-choc-12', 'nombre': 'Torta de chocolate 10-12 pers.', 'precio': 37000, 'categoria': 'Tortas', 'recetaId': 'r-choc', 'porciones': 12, 'costoExtra': 3700, 'minutosTrabajo': 45, 'activo': true},
+      {'id': 'p-choc-20', 'nombre': 'Torta de chocolate 18-20 pers.', 'precio': 58000, 'categoria': 'Tortas', 'recetaId': 'r-choc', 'porciones': 20, 'costoExtra': 3700, 'minutosTrabajo': 60, 'activo': true},
+      {'id': 'p-vain-12', 'nombre': 'Torta de vainilla 10-12 pers.', 'precio': 35000, 'categoria': 'Tortas', 'recetaId': 'r-vain', 'porciones': 12, 'costoExtra': 3700, 'minutosTrabajo': 45, 'activo': true},
+      {'id': 'p-tres-12', 'nombre': 'Torta tres leches 10-12 pers.', 'precio': 37000, 'categoria': 'Tortas', 'recetaId': 'r-tres', 'porciones': 12, 'costoExtra': 2500, 'minutosTrabajo': 40, 'activo': true},
+      {'id': 'p-cup-6', 'nombre': 'Cupcakes de vainilla x6', 'precio': 21000, 'categoria': 'Cupcakes', 'recetaId': 'r-cup', 'porciones': 6, 'costoExtra': 2000, 'minutosTrabajo': 30, 'activo': true},
+      {'id': 'p-gall-12', 'nombre': 'Galletas con chips x12', 'precio': 20000, 'categoria': 'Galletas', 'recetaId': 'r-gall', 'porciones': 12, 'costoExtra': 1500, 'minutosTrabajo': 25, 'activo': true},
     ],
     'pedidos': orders,
     'gastos': [
