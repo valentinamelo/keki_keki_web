@@ -36,6 +36,7 @@ void main() {
       'Recetas',
       'Ingredientes',
       'Gastos',
+      'Reportes',
       'Ajustes',
       'Inicio',
     ]) {
@@ -167,6 +168,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Todas'));
     await tester.pumpAndSettle();
+
+    // Reportes: los entregados de ejemplo, por mes y por año.
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationRail), matching: find.text('Reportes')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Año'));
+    await tester.pumpAndSettle();
+    // Los ejemplos se entregaron hace 3 a 9 días: a comienzos de enero caen
+    // en el año anterior, así que se compara con lo que haya este año.
+    final hayVentas = store.orders.values.any((o) =>
+        o.status == OrderStatus.entregado && o.dueAt.year == DateTime.now().year);
+    expect(find.text('Por producto (de más a menos ganancia)'),
+        hayVentas ? findsOneWidget : findsNothing);
+    expect(tester.takeException(), isNull);
 
     // Cada formulario se abre sin problemas de espacio.
     Future<void> openForm(String section, Finder button) async {
