@@ -20,6 +20,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ventas del mes'), findsOneWidget);
+
+    // Aviso de respaldo en Inicio: desaparece al descargar uno.
+    expect(find.textContaining('Nunca has descargado un respaldo'), findsOneWidget);
+    await tester.tap(find.text('Descargar respaldo'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Nunca has descargado un respaldo'), findsNothing);
+    expect(store.lastBackup, isNotNull);
     for (final section in [
       'Pedidos',
       'Producción',
