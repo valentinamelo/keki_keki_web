@@ -112,6 +112,10 @@ test/
 
 Pruebas: `flutter test` (25 pruebas). Análisis: `flutter analyze`.
 
+## Versiones
+
+Lo que cambia en cada versión está en [CHANGELOG.md](CHANGELOG.md).
+
 ## Limitaciones
 
 - Un solo computador y un solo navegador (es local por diseño). Para usarlo desde
