@@ -419,6 +419,7 @@ class Order {
     this.deposit = 0,
     this.status = OrderStatus.pendiente,
     this.stockApplied = false,
+    this.consumed,
     this.notes = '',
   });
 
@@ -446,6 +447,11 @@ class Order {
 
   /// `true` si ya se descontaron sus ingredientes del inventario.
   final bool stockApplied;
+
+  /// Lo que se descontó del inventario (id del ingrediente → cantidad en su
+  /// unidad), para devolver exactamente eso aunque después cambien las
+  /// recetas. `null` en pedidos guardados antes de llevar este dato.
+  final Map<String, double>? consumed;
   final String notes;
 
   int get subtotal => items.fold(0, (s, i) => s + i.subtotal);
@@ -467,6 +473,8 @@ class Order {
     int? deposit,
     OrderStatus? status,
     bool? stockApplied,
+    Map<String, double>? consumed,
+    bool clearConsumed = false,
     String? notes,
   }) =>
       Order(
@@ -484,6 +492,7 @@ class Order {
         deposit: deposit ?? this.deposit,
         status: status ?? this.status,
         stockApplied: stockApplied ?? this.stockApplied,
+        consumed: clearConsumed ? null : consumed ?? this.consumed,
         notes: notes ?? this.notes,
       );
 
@@ -502,6 +511,7 @@ class Order {
         'abono': deposit,
         'estado': status.name,
         'stockAplicado': stockApplied,
+        if (consumed != null) 'stockDescontado': consumed,
         'notas': notes,
       };
 
@@ -523,6 +533,12 @@ class Order {
         deposit: _i(m['abono']),
         status: OrderStatus.fromName(m['estado']),
         stockApplied: m['stockAplicado'] as bool? ?? false,
+        consumed: m['stockDescontado'] is Map
+            ? {
+                for (final e in (m['stockDescontado'] as Map).entries)
+                  e.key as String: _d(e.value),
+              }
+            : null,
         notes: m['notas'] as String? ?? '',
       );
 }

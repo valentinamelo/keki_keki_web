@@ -65,6 +65,67 @@ void main() {
     expect(store.ingredients['i-huevos']!.stock, antes - 10);
   });
 
+  test('cancelar devuelve lo que se descontó aunque cambie la receta', () async {
+    final store = await sampleStore();
+    final order = store.orders.values.firstWhere((o) => o.client == 'Juan Pablo');
+    final antes = store.ingredients['i-huevos']!.stock;
+
+    var o = await store.setOrderStatus(order, OrderStatus.enPreparacion);
+    expect(o.consumed!['i-huevos'], 5);
+
+    // La receta pasa de 5 a 8 huevos mientras el pedido está en preparación.
+    final tres = store.recipes['r-tres']!;
+    await store.saveRecipe(tres.copyWith(items: [
+      for (final i in tres.items)
+        i.ingredientId == 'i-huevos'
+            ? RecipeItem(ingredientId: i.ingredientId, qty: 8, unit: i.unit)
+            : i,
+    ]));
+
+    o = await store.setOrderStatus(o, OrderStatus.cancelado);
+    expect(store.ingredients['i-huevos']!.stock, antes);
+    expect(o.consumed, isNull);
+  });
+
+  test('un pedido guardado sin lo descontado (versión vieja) igual devuelve', () async {
+    final store = await sampleStore();
+    final order = store.orders.values.firstWhere((o) => o.client == 'Juan Pablo');
+    final antes = store.ingredients['i-huevos']!.stock;
+    var o = await store.setOrderStatus(order, OrderStatus.enPreparacion);
+
+    // Así se ve un pedido de un respaldo de la versión 1.0.0.
+    final viejo = Map.of(o.toMap())..remove('stockDescontado');
+    o = Order.fromMap(viejo);
+    expect(o.consumed, isNull);
+    await store.setOrderStatus(o, OrderStatus.cancelado);
+    expect(store.ingredients['i-huevos']!.stock, antes);
+  });
+
+  test('el aviso de respaldo sale con datos y sin respaldo reciente', () async {
+    final vacio = AppStore(MemoryStorage());
+    await vacio.load();
+    expect(vacio.backupDue(), isFalse, reason: 'sin datos no hay qué respaldar');
+
+    final store = await sampleStore();
+    expect(store.lastBackup, isNull);
+    expect(store.backupDue(), isTrue);
+
+    final dia = DateTime(2026, 11, 1, 10);
+    final data = store.exportData(at: dia);
+    await store.markBackedUp(dia);
+    expect(store.backupDue(now: DateTime(2026, 11, 7, 10)), isFalse);
+    expect(store.backupDue(now: DateTime(2026, 11, 8, 10)), isTrue);
+
+    // La fecha se guarda en el almacenamiento y viaja en el respaldo.
+    final otro = AppStore(MemoryStorage());
+    await otro.load();
+    await otro.importData(data);
+    expect(otro.lastBackup, dia);
+
+    await otro.clearAll();
+    expect(otro.lastBackup, isNull);
+  });
+
   test('una compra suma stock y actualiza el precio; borrarla lo revierte', () async {
     final store = await sampleStore();
     final antes = store.ingredients['i-harina']!.stock; // en kg

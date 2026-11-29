@@ -26,13 +26,15 @@ al cerrar): `flutter run -d chrome`.
   se pierden.
 - Por eso: **Ajustes › Descargar respaldo** cada semana, y guarda el archivo `.json`
   en Drive o en una memoria. **Restaurar respaldo** lo vuelve a cargar.
+- Si pasan 7 días o más sin descargar un respaldo, **Inicio muestra un aviso** con
+  el botón para hacerlo. En Ajustes se ve la fecha del último.
 - Para probar sin miedo: **Ajustes › Cargar ejemplos** (reemplaza lo que haya).
 
 ## Qué hace cada sección
 
 | Sección | Para qué |
 |---|---|
-| **Inicio** | Ventas, gastos y utilidad del mes; lo que falta por cobrar; próximos pedidos (y atrasados); ingredientes por comprar; gastos por categoría. |
+| **Inicio** | Aviso si toca descargar un respaldo; ventas, gastos y utilidad del mes; lo que falta por cobrar; próximos pedidos (y atrasados); ingredientes por comprar; gastos por categoría. |
 | **Pedidos** | Crear, editar y seguir pedidos (cliente, canal, fecha y hora, domicilio, productos con personalización, abono). Filtros por estado y fecha, búsqueda, cobrar saldos, imprimir comanda. Estados: Pendiente → En preparación → Listo → Entregado (o Cancelado). |
 | **Producción** | Comandas del día elegido (hoy, mañana…) y los ingredientes que necesitan, comparados con el stock: qué falta comprar. Imprime todas las comandas o la lista de producción. |
 | **Productos** | Lo que se vende, con su receta y cuántas porciones usa. Calcula costo, margen y un precio sugerido (margen del 60 %). |
@@ -56,8 +58,9 @@ Pedido (líneas con producto, cantidad y personalización)
 - **Costo de un producto** = costo de la receta ÷ porciones de la receta × porciones
   que usa el producto + costo extra.
 - **Inventario automático:** cuando un pedido pasa a **En preparación**, se descuentan
-  los ingredientes de sus recetas (escaladas). Si se cancela, se devuelven. Si se edita
-  un pedido ya descontado, se ajusta la diferencia. Todo queda en el historial.
+  los ingredientes de sus recetas (escaladas) y el pedido guarda lo que se descontó.
+  Si se cancela, se devuelve exactamente eso, aunque la receta haya cambiado. Si se
+  edita un pedido ya descontado, se ajusta la diferencia. Todo queda en el historial.
 - **Compras:** un gasto marcado como compra de ingrediente suma stock y fija el nuevo
   precio por unidad (valor pagado ÷ cantidad). Borrar o editar la compra lo revierte.
 
@@ -97,7 +100,7 @@ test/
   app_test.dart             Recorrido por todas las secciones y formularios
 ```
 
-Pruebas: `flutter test` (13 pruebas). Análisis: `flutter analyze`.
+Pruebas: `flutter test` (16 pruebas). Análisis: `flutter analyze`.
 
 ## Limitaciones
 

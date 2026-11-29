@@ -12,6 +12,9 @@ import 'storage.dart';
 /// Versión del formato del respaldo JSON.
 const int kBackupVersion = 1;
 
+/// Cada cuántos días se recuerda descargar un respaldo.
+const int kBackupReminderDays = 7;
+
 class AppStore extends ChangeNotifier {
   AppStore(this._storage);
 
@@ -25,6 +28,9 @@ class AppStore extends ChangeNotifier {
   final Map<String, Expense> expenses = {};
 
   String businessName = 'Keki Keki';
+
+  /// Cuándo se descargó el último respaldo (`null` = nunca).
+  DateTime? lastBackup;
   int _nextOrderNumber = 1;
   bool loaded = false;
 
@@ -56,6 +62,8 @@ class AppStore extends ChangeNotifier {
     each('gastos', expenses, Expense.fromMap);
     final settings = all['ajustes']?['general'];
     businessName = settings?['negocio'] as String? ?? 'Keki Keki';
+    final backup = settings?['ultimoRespaldo'];
+    lastBackup = backup is String ? DateTime.tryParse(backup) : null;
     final maxNumber = orders.values.fold(0, (m, o) => o.number > m ? o.number : m);
     _nextOrderNumber = (settings?['siguientePedido'] as num?)?.toInt() ?? maxNumber + 1;
     if (_nextOrderNumber <= maxNumber) _nextOrderNumber = maxNumber + 1;
@@ -64,10 +72,34 @@ class AppStore extends ChangeNotifier {
   Future<void> _saveSettings() => _storage.put('ajustes', 'general', {
         'negocio': businessName,
         'siguientePedido': _nextOrderNumber,
+        if (lastBackup != null) 'ultimoRespaldo': lastBackup!.toIso8601String(),
       });
 
   Future<void> setBusinessName(String name) async {
     businessName = name.trim().isEmpty ? 'Keki Keki' : name.trim();
+    await _saveSettings();
+    notifyListeners();
+  }
+
+  /// Días desde el último respaldo, o `null` si nunca se ha hecho.
+  int? daysSinceBackup({DateTime? now}) => lastBackup == null
+      ? null
+      : (now ?? DateTime.now()).difference(lastBackup!).inDays;
+
+  /// `true` si conviene descargar un respaldo: hay datos y el último tiene
+  /// [kBackupReminderDays] días o más (o nunca se hizo).
+  bool backupDue({DateTime? now}) {
+    final hasData = orders.isNotEmpty ||
+        ingredients.isNotEmpty ||
+        recipes.isNotEmpty ||
+        expenses.isNotEmpty;
+    final days = daysSinceBackup(now: now);
+    return hasData && (days == null || days >= kBackupReminderDays);
+  }
+
+  /// Anota que se descargó un respaldo en [at].
+  Future<void> markBackedUp(DateTime at) async {
+    lastBackup = at;
     await _saveSettings();
     notifyListeners();
   }
@@ -216,9 +248,10 @@ class AppStore extends ChangeNotifier {
     }
     final previous = orders[o.id];
     if (previous != null && previous.stockApplied) {
-      await _applyStock(previous, sign: 1, reason: 'Pedido #${o.number} (editado)');
-      await _applyStock(o, sign: -1, reason: 'Pedido #${o.number} (editado)');
-      o = o.copyWith(stockApplied: true);
+      final reason = 'Pedido #${o.number} (editado)';
+      await _returnStock(previous, reason);
+      final used = await _takeStock(o, reason);
+      o = o.copyWith(stockApplied: true, consumed: used);
     }
     orders[o.id] = o;
     await _storage.put('pedidos', o.id, o.toMap());
@@ -229,9 +262,7 @@ class AppStore extends ChangeNotifier {
   Future<void> deleteOrder(String id) async {
     final o = orders[id];
     if (o == null) return;
-    if (o.stockApplied) {
-      await _applyStock(o, sign: 1, reason: 'Pedido #${o.number} borrado');
-    }
+    if (o.stockApplied) await _returnStock(o, 'Pedido #${o.number} borrado');
     orders.remove(id);
     await _storage.delete('pedidos', id);
     notifyListeners();
@@ -246,15 +277,15 @@ class AppStore extends ChangeNotifier {
         status == OrderStatus.listo ||
         status == OrderStatus.entregado;
     if (consumes && !order.stockApplied) {
-      await _applyStock(order, sign: -1, reason: 'Pedido #${order.number}');
-      o = o.copyWith(stockApplied: true);
+      final used = await _takeStock(order, 'Pedido #${order.number}');
+      o = o.copyWith(stockApplied: true, consumed: used);
     } else if (!consumes && order.stockApplied) {
-      await _applyStock(order,
-          sign: 1,
-          reason: status == OrderStatus.cancelado
+      await _returnStock(
+          order,
+          status == OrderStatus.cancelado
               ? 'Pedido #${order.number} cancelado'
               : 'Pedido #${order.number} devuelto a pendiente');
-      o = o.copyWith(stockApplied: false);
+      o = o.copyWith(stockApplied: false, clearConsumed: true);
     }
     orders[o.id] = o;
     await _storage.put('pedidos', o.id, o.toMap());
@@ -271,10 +302,26 @@ class AppStore extends ChangeNotifier {
     return o;
   }
 
-  Future<void> _applyStock(Order order, {required int sign, required String reason}) async {
+  /// Descuenta los ingredientes de [order] según las recetas de hoy y
+  /// devuelve lo descontado, para guardarlo en el pedido.
+  Future<Map<String, double>> _takeStock(Order order, String reason) async {
     final needs = ingredientNeeds([order], products, recipes, ingredients);
+    final used = <String, double>{};
     for (final e in needs.entries) {
-      await _moveStock(e.key, sign * e.value, reason);
+      if (!ingredients.containsKey(e.key)) continue;
+      await _moveStock(e.key, -e.value, reason);
+      used[e.key] = e.value;
+    }
+    return used;
+  }
+
+  /// Devuelve al inventario lo que [order] descontó. Los pedidos viejos, que
+  /// no guardaron ese dato, lo recalculan con las recetas actuales.
+  Future<void> _returnStock(Order order, String reason) async {
+    final used = order.consumed ??
+        ingredientNeeds([order], products, recipes, ingredients);
+    for (final e in used.entries) {
+      await _moveStock(e.key, e.value, reason);
     }
   }
 
@@ -323,19 +370,27 @@ class AppStore extends ChangeNotifier {
   // Respaldo
   // -------------------------------------------------------------------------
 
-  /// Todo el contenido, listo para guardarlo como archivo JSON.
-  Map<String, dynamic> exportData() => {
-        'app': 'keki_admin_web',
-        'version': kBackupVersion,
-        'exportado': DateTime.now().toIso8601String(),
-        'ajustes': {'negocio': businessName, 'siguientePedido': _nextOrderNumber},
-        'ingredientes': [for (final i in ingredients.values) i.toMap()],
-        'movimientos': [for (final m in movements.values) m.toMap()],
-        'recetas': [for (final r in recipes.values) r.toMap()],
-        'productos': [for (final p in products.values) p.toMap()],
-        'pedidos': [for (final o in orders.values) o.toMap()],
-        'gastos': [for (final e in expenses.values) e.toMap()],
-      };
+  /// Todo el contenido, listo para guardarlo como archivo JSON. Al
+  /// restaurarlo, ese momento queda como fecha del último respaldo.
+  Map<String, dynamic> exportData({DateTime? at}) {
+    final when = (at ?? DateTime.now()).toIso8601String();
+    return {
+      'app': 'keki_admin_web',
+      'version': kBackupVersion,
+      'exportado': when,
+      'ajustes': {
+        'negocio': businessName,
+        'siguientePedido': _nextOrderNumber,
+        'ultimoRespaldo': when,
+      },
+      'ingredientes': [for (final i in ingredients.values) i.toMap()],
+      'movimientos': [for (final m in movements.values) m.toMap()],
+      'recetas': [for (final r in recipes.values) r.toMap()],
+      'productos': [for (final p in products.values) p.toMap()],
+      'pedidos': [for (final o in orders.values) o.toMap()],
+      'gastos': [for (final e in expenses.values) e.toMap()],
+    };
+  }
 
   /// Reemplaza TODO con el contenido de un respaldo. Lanza [FormatException]
   /// si el archivo no es un respaldo del panel.
