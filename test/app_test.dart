@@ -6,6 +6,7 @@ import 'package:keki_admin_web/data/storage.dart';
 import 'package:keki_admin_web/data/store.dart';
 import 'package:keki_admin_web/main.dart';
 import 'package:keki_admin_web/models/models.dart';
+import 'package:keki_admin_web/web/browser.dart';
 
 void main() {
   testWidgets('todas las secciones se abren y un pedido avanza', (tester) async {
@@ -20,8 +21,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ventas del mes'), findsOneWidget);
+
+    // Aviso de respaldo en Inicio: desaparece al descargar uno.
+    expect(find.textContaining('Nunca has descargado un respaldo'), findsOneWidget);
+    await tester.tap(find.text('Descargar respaldo'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Nunca has descargado un respaldo'), findsNothing);
+    expect(store.lastBackup, isNotNull);
     for (final section in [
       'Pedidos',
+      'Caja',
       'Producción',
       'Productos',
       'Recetas',
@@ -63,8 +72,51 @@ void main() {
       store.orders.values.firstWhere((o) => o.client == 'María Fernanda').status,
       OrderStatus.listo,
     );
+
+    // Registrar el saldo por Nequi: queda pagado.
+    await tester.tap(find.text('Registrar pago'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Nequi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Registrar'));
+    await tester.pumpAndSettle();
+    final maria = store.orders.values.firstWhere((o) => o.client == 'María Fernanda');
+    expect(maria.paid, isTrue);
+    expect(maria.payments.last.method, PaymentMethod.nequi);
+    expect(find.text('Pagado ✓'), findsOneWidget);
+
+    // WhatsApp: como ya está listo, propone avisarle al cliente.
+    await tester.tap(find.widgetWithText(OutlinedButton, 'WhatsApp'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('ya está listo'), findsOneWidget);
+    await tester.tap(find.text('Abrir WhatsApp'));
+    await tester.pumpAndSettle();
+    expect(lastOpenedUrl, startsWith('https://wa.me/573115550101?text='));
+
     await tester.tap(find.byTooltip('Cerrar'));
     await tester.pumpAndSettle();
+
+    // Caja de hoy: efectivo $29.000 y Nequi $18.500 + $29.000.
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationRail), matching: find.text('Caja')));
+    await tester.pumpAndSettle();
+    expect(find.text('Por medio de pago'), findsOneWidget);
+    expect(find.text('\$76.500'), findsWidgets);
+    expect(find.text('\$47.500'), findsOneWidget);
+
+    // Ajustes › Costos: guardar el valor de la hora recalcula los productos.
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationRail), matching: find.text('Ajustes')));
+    await tester.pumpAndSettle();
+    expect(find.text('Costos'), findsOneWidget);
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Valor de tu hora de trabajo'), '10000');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar').at(1));
+    await tester.pumpAndSettle();
+    expect(store.costSettings.hourlyRate, 10000);
+    expect(store.costSettings.overheadRate, closeTo(0.1, 1e-9));
 
     // Cada formulario se abre sin problemas de espacio.
     Future<void> openForm(String section, Finder button) async {

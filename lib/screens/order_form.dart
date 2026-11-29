@@ -10,6 +10,7 @@ import '../models/models.dart';
 import '../print/print_html.dart';
 import '../web/browser.dart';
 import '../widgets/common.dart';
+import 'whatsapp_dialog.dart';
 
 /// Abre el formulario de pedido (nuevo si [order] es `null`).
 Future<void> showOrderForm(BuildContext context, {Order? order}) =>
@@ -69,8 +70,11 @@ class _OrderFormState extends State<_OrderForm> {
   late final _address = TextEditingController(text: _o?.address);
   late final _fee = TextEditingController(
       text: _o == null ? '6000' : '${_o.deliveryFee}');
-  late final _deposit =
-      TextEditingController(text: _o == null || _o.deposit == 0 ? '' : '${_o.deposit}');
+  /// Abono al crear el pedido. Al editar, los pagos se manejan en el detalle.
+  final _deposit = TextEditingController();
+  PaymentMethod _method = PaymentMethod.efectivo;
+
+  int get _paid => _o?.deposit ?? int.tryParse(_deposit.text) ?? 0;
   late final _notes = TextEditingController(text: _o?.notes);
   late OrderChannel _channel = _o?.channel ?? OrderChannel.whatsapp;
   late bool _delivery = _o?.delivery ?? false;
@@ -146,6 +150,7 @@ class _OrderFormState extends State<_OrderForm> {
           createdAt: DateTime.now(),
           dueAt: _due,
         );
+    final deposit = int.tryParse(_deposit.text) ?? 0;
     final saved = await store.saveOrder(base.copyWith(
       client: _client.text.trim(),
       phone: _phone.text.trim(),
@@ -155,7 +160,9 @@ class _OrderFormState extends State<_OrderForm> {
       address: _delivery ? _address.text.trim() : '',
       deliveryFee: _feeValue,
       items: items,
-      deposit: int.tryParse(_deposit.text) ?? 0,
+      payments: _o == null && deposit > 0
+          ? [Payment(id: newId(), date: DateTime.now(), amount: deposit, method: _method)]
+          : null,
       notes: _notes.text.trim(),
     ));
     if (mounted) {
@@ -305,16 +312,43 @@ class _OrderFormState extends State<_OrderForm> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: TextFormField(
-                    controller: _deposit,
-                    inputFormatters: digits,
-                    decoration: const InputDecoration(
-                        labelText: 'Abono recibido', prefixText: '\$ '),
-                    onChanged: (_) => setState(() {}),
+                if (_o == null) ...[
+                  Expanded(
+                    flex: 2,
+                    child: TextFormField(
+                      controller: _deposit,
+                      inputFormatters: digits,
+                      decoration: const InputDecoration(
+                          labelText: 'Abono recibido', prefixText: '\$ '),
+                      onChanged: (_) => setState(() {}),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: DropdownButtonFormField<PaymentMethod>(
+                      isExpanded: true,
+                      initialValue: _method,
+                      decoration: const InputDecoration(labelText: 'Medio de pago'),
+                      items: [
+                        for (final m in PaymentMethod.values)
+                          DropdownMenuItem(value: m, child: Text(m.label)),
+                      ],
+                      onChanged: (m) => setState(() => _method = m ?? _method),
+                    ),
+                  ),
+                ] else
+                  Expanded(
+                    flex: 4,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        'Pagado: ${cop(_o.deposit)} en ${_o.payments.length} pago(s). '
+                        'Los pagos se registran o se borran en el detalle del pedido.',
+                        style: const TextStyle(fontSize: 12.5, color: KekiColors.text2),
+                      ),
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: 14),
@@ -331,7 +365,7 @@ class _OrderFormState extends State<_OrderForm> {
                   const Spacer(),
                   Text('Total ${cop(_subtotal + _feeValue)}',
                       style: const TextStyle(fontWeight: FontWeight.w700)),
-                  Text('  ·  Saldo ${cop((_subtotal + _feeValue - (int.tryParse(_deposit.text) ?? 0)).clamp(0, 999999999))}'),
+                  Text('  ·  Saldo ${cop((_subtotal + _feeValue - _paid).clamp(0, 999999999))}'),
                 ],
               ),
             ),
@@ -464,33 +498,103 @@ class _OrderDetail extends StatelessWidget {
 
   Future<void> _pay(BuildContext context, Order o) async {
     final ctrl = TextEditingController(text: '${o.balance}');
-    final amount = await showDialog<int>(
+    var method = PaymentMethod.efectivo;
+    final now = DateTime.now();
+    var day = dayOf(now);
+    final result = await showDialog<(int, PaymentMethod, DateTime)>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Registrar pago'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(
-              labelText: 'Valor recibido',
-              prefixText: '\$ ',
-              helperText: 'Saldo pendiente: ${cop(o.balance)}'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, int.tryParse(ctrl.text)),
-            child: const Text('Registrar'),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Registrar pago'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: ctrl,
+                  autofocus: true,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(
+                      labelText: 'Valor recibido',
+                      prefixText: '\$ ',
+                      helperText: 'Saldo pendiente: ${cop(o.balance)}'),
+                ),
+                const SizedBox(height: 14),
+                const Text('Medio de pago',
+                    style: TextStyle(fontSize: 12.5, color: KekiColors.text2)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final m in PaymentMethod.values)
+                      ChoiceChip(
+                        label: Text(m.label),
+                        selected: m == method,
+                        onSelected: (_) => setState(() => method = m),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(child: Text('Fecha: ${relativeDay(day)} · ${shortDate(day)}')),
+                    TextButton(
+                      onPressed: () async {
+                        final d = await showDatePicker(
+                          context: context,
+                          initialDate: day,
+                          firstDate: DateTime(2020),
+                          lastDate: dayOf(now),
+                        );
+                        if (d != null) setState(() => day = d);
+                      },
+                      child: const Text('Cambiar fecha'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ],
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+            FilledButton(
+              onPressed: () {
+                final amount = int.tryParse(ctrl.text) ?? 0;
+                if (amount <= 0) return;
+                // Un pago de otro día queda a la misma hora de ahora.
+                final date = sameDay(day, now)
+                    ? now
+                    : DateTime(day.year, day.month, day.day, now.hour, now.minute);
+                Navigator.pop(context, (amount, method, date));
+              },
+              child: const Text('Registrar'),
+            ),
+          ],
+        ),
       ),
     );
-    if (amount != null && amount > 0 && context.mounted) {
-      await StoreScope.read(context).addPayment(o, amount);
-      if (context.mounted) showSnack(context, 'Pago de ${cop(amount)} registrado');
+    if (result != null && context.mounted) {
+      final (amount, m, date) = result;
+      await StoreScope.read(context).addPayment(o, amount, method: m, date: date);
+      if (context.mounted) {
+        showSnack(context, 'Pago de ${cop(amount)} (${m.label}) registrado');
+      }
     }
   }
+
+  Future<void> _deletePayment(BuildContext context, Order o, Payment p) async {
+    final ok = await confirm(context,
+        title: '¿Borrar este pago?',
+        message: '${cop(p.amount)} · ${p.method.label} · ${dateWithYear(p.date)}. '
+            'Úsalo si se anotó por error o si devolviste el dinero.');
+    if (ok && context.mounted) {
+      await StoreScope.read(context).deletePayment(o, p.id);
+    }
+  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -566,6 +670,27 @@ class _OrderDetail extends StatelessWidget {
               if (o.deliveryFee > 0) row('Domicilio', cop(o.deliveryFee)),
               row('Total', cop(o.total)),
               row('Abonado', cop(o.deposit)),
+              for (final p in o.payments)
+                Padding(
+                  padding: const EdgeInsets.only(left: 110),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${dateWithYear(p.date)} · ${clock(p.date)} · ${p.method.label}',
+                          style: const TextStyle(fontSize: 12.5, color: KekiColors.text2),
+                        ),
+                      ),
+                      Text(cop(p.amount), style: const TextStyle(fontSize: 12.5)),
+                      IconButton(
+                        tooltip: 'Borrar pago',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => _deletePayment(context, o, p),
+                        icon: const Icon(Icons.close, size: 16, color: KekiColors.text2),
+                      ),
+                    ],
+                  ),
+                ),
               Row(
                 children: [
                   const SizedBox(width: 110, child: Text('Saldo', style: label)),
@@ -630,6 +755,11 @@ class _OrderDetail extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
+            OutlinedButton.icon(
+              onPressed: () => showWhatsappDialog(context, o),
+              icon: const Icon(Icons.chat_outlined, size: 18),
+              label: const Text('WhatsApp'),
+            ),
             OutlinedButton.icon(
               onPressed: () => printComanda(context, o),
               icon: const Icon(Icons.print_outlined, size: 18),

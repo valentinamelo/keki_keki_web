@@ -9,6 +9,7 @@ import '../core/units.dart';
 import '../models/models.dart';
 import '../widgets/common.dart';
 import 'order_form.dart';
+import 'settings_screen.dart';
 import 'shell.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -93,6 +94,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   TextButton(
                     onPressed: () => ShellNav.goTo(context, Section.ajustes),
                     child: const Text('Ir a Ajustes'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (store.backupDue())
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: SectionCard(
+              child: Row(
+                children: [
+                  const Icon(Icons.cloud_download_outlined, color: KekiColors.red),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                        '${backupStatus(store.lastBackup)} Tus datos solo viven en '
+                        'este navegador: descarga una copia y guárdala en Drive o '
+                        'en una memoria.'),
+                  ),
+                  const SizedBox(width: 12),
+                  FilledButton.icon(
+                    onPressed: () => downloadBackup(context),
+                    icon: const Icon(Icons.download),
+                    label: const Text('Descargar respaldo'),
                   ),
                 ],
               ),

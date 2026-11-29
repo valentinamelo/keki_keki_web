@@ -81,18 +81,71 @@ RecipeCost recipeCost(Recipe recipe, Map<String, Ingredient> ingredients) {
   return RecipeCost(total, recipe.portions, problems);
 }
 
-/// Costo de una unidad de [product]: las porciones que usa de su receta más
-/// el costo extra (empaque…). `null` si no tiene receta.
+/// Lo que cuesta producir, además de los ingredientes: el tiempo de trabajo
+/// y los costos indirectos (gas, luz, agua, desgaste del horno…).
+class CostSettings {
+  const CostSettings({this.hourlyRate = 0, this.overheadRate = 0});
+
+  /// Valor de una hora de trabajo, en pesos.
+  final int hourlyRate;
+
+  /// Indirectos como fracción del costo de ingredientes (0,1 = 10 %).
+  final double overheadRate;
+
+  static const none = CostSettings();
+}
+
+/// Costo de una unidad de un producto, por partes.
+class ProductCost {
+  const ProductCost({
+    required this.ingredients,
+    required this.overhead,
+    required this.extra,
+    required this.labor,
+  });
+
+  /// Ingredientes: las porciones que usa de su receta.
+  final double ingredients;
+
+  /// Gas, luz y demás: un porcentaje de [ingredients].
+  final double overhead;
+
+  /// Empaque, base, topper ([Product.extraCost]).
+  final double extra;
+
+  /// Mano de obra: minutos de trabajo × valor por hora.
+  final double labor;
+
+  double get total => ingredients + overhead + extra + labor;
+}
+
+/// Costo por partes de una unidad de [product], o `null` si no tiene receta.
+ProductCost? productCostDetail(
+  Product product,
+  Map<String, Recipe> recipes,
+  Map<String, Ingredient> ingredients, [
+  CostSettings settings = CostSettings.none,
+]) {
+  final recipe = recipes[product.recipeId];
+  if (recipe == null) return null;
+  final base = recipeCost(recipe, ingredients).perPortion * product.portions;
+  return ProductCost(
+    ingredients: base,
+    overhead: base * settings.overheadRate,
+    extra: product.extraCost.toDouble(),
+    labor: product.laborMinutes / 60 * settings.hourlyRate,
+  );
+}
+
+/// Costo total de una unidad de [product] (ver [productCostDetail]), o
+/// `null` si no tiene receta.
 double? productCost(
   Product product,
   Map<String, Recipe> recipes,
-  Map<String, Ingredient> ingredients,
-) {
-  final recipe = recipes[product.recipeId];
-  if (recipe == null) return null;
-  final cost = recipeCost(recipe, ingredients);
-  return cost.perPortion * product.portions + product.extraCost;
-}
+  Map<String, Ingredient> ingredients, [
+  CostSettings settings = CostSettings.none,
+]) =>
+    productCostDetail(product, recipes, ingredients, settings)?.total;
 
 /// Margen de ganancia sobre el precio (0,35 = 35 %), o `null` sin costo.
 double? margin(int price, double? cost) =>

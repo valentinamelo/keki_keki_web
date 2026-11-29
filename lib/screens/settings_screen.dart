@@ -4,10 +4,38 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../core/format.dart';
 import '../core/theme.dart';
+import '../logic/costing.dart';
 import '../web/browser.dart';
 import '../widgets/common.dart';
+
+/// Descarga el respaldo completo como JSON y anota la fecha. Se usa desde
+/// Ajustes y desde el aviso de Inicio.
+Future<void> downloadBackup(BuildContext context) async {
+  final store = StoreScope.read(context);
+  final now = DateTime.now();
+  final stamp = '${now.year}-${now.month.toString().padLeft(2, '0')}-'
+      '${now.day.toString().padLeft(2, '0')}';
+  downloadText('keki-respaldo-$stamp.json',
+      const JsonEncoder.withIndent('  ').convert(store.exportData(at: now)));
+  await store.markBackedUp(now);
+  if (context.mounted) showSnack(context, 'Respaldo descargado');
+}
+
+/// «Último respaldo: hoy», «… hace 3 días» o «Nunca has descargado…».
+String backupStatus(DateTime? last, {DateTime? now}) {
+  if (last == null) return 'Nunca has descargado un respaldo.';
+  final days = dayOf(now ?? DateTime.now()).difference(dayOf(last)).inDays;
+  final when = switch (days) {
+    0 => 'hoy',
+    1 => 'ayer',
+    _ => 'hace $days días (${dateWithYear(last)})',
+  };
+  return 'Último respaldo: $when.';
+}
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -18,21 +46,27 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late final _name = TextEditingController(text: StoreScope.read(context).businessName);
+  late final CostSettings _cost = StoreScope.read(context).costSettings;
+  late final _hourly = TextEditingController(
+      text: _cost.hourlyRate == 0 ? '' : '${_cost.hourlyRate}');
+  late final _overhead = TextEditingController(
+      text: _cost.overheadRate == 0 ? '' : number(_cost.overheadRate * 100));
 
   @override
   void dispose() {
-    _name.dispose();
+    for (final c in [_name, _hourly, _overhead]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  void _export() {
-    final store = StoreScope.read(context);
-    final now = DateTime.now();
-    final stamp = '${now.year}-${now.month.toString().padLeft(2, '0')}-'
-        '${now.day.toString().padLeft(2, '0')}';
-    downloadText('keki-respaldo-$stamp.json',
-        const JsonEncoder.withIndent('  ').convert(store.exportData()));
-    showSnack(context, 'Respaldo descargado');
+  Future<void> _saveCosts() async {
+    final percent = parseNumber(_overhead.text) ?? 0;
+    await StoreScope.read(context).setCostSettings(CostSettings(
+      hourlyRate: int.tryParse(_hourly.text) ?? 0,
+      overheadRate: percent.clamp(0, 500) / 100,
+    ));
+    if (mounted) showSnack(context, 'Costos guardados: los productos se recalculan');
   }
 
   Future<void> _import() async {
@@ -82,6 +116,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: 16),
         SectionCard(
+          title: 'Costos',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Para que el costo de cada producto incluya algo más que los '
+                'ingredientes y el empaque. Si los dejas vacíos, no se suman.',
+                style: TextStyle(height: 1.45),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _hourly,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        labelText: 'Valor de tu hora de trabajo',
+                        prefixText: '\$ ',
+                        helperText: 'Lo que quieres ganar por hora',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _overhead,
+                      decoration: const InputDecoration(
+                        labelText: 'Costos indirectos',
+                        suffixText: '%',
+                        helperText: 'Gas, luz, agua… sobre los ingredientes',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: FilledButton(
+                      onPressed: _saveCosts,
+                      child: const Text('Guardar'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Los minutos de trabajo de cada producto se anotan en Productos › Editar.',
+                style: TextStyle(fontSize: 12, color: KekiColors.text2),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        SectionCard(
           title: 'Respaldo',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,13 +182,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 'y guárdalo en Drive o en una memoria.',
                 style: TextStyle(height: 1.45),
               ),
+              const SizedBox(height: 10),
+              Text(
+                backupStatus(store.lastBackup),
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: store.backupDue() ? KekiColors.red : KekiColors.green,
+                ),
+              ),
               const SizedBox(height: 14),
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
                 children: [
                   FilledButton.icon(
-                    onPressed: _export,
+                    onPressed: () => downloadBackup(context),
                     icon: const Icon(Icons.download),
                     label: const Text('Descargar respaldo'),
                   ),

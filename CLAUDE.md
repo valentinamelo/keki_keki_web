@@ -1,0 +1,70 @@
+# Keki Keki · Panel web de administración
+
+Panel web local para administrar la pastelería Keki Keki: pedidos y comandas,
+producción del día, recetas (escalado y costos), inventario, gastos y productos.
+Lo usa una sola persona (la dueña del repositorio) en su computador.
+
+## Reglas de trabajo (importantes)
+
+- **Idioma:** responder y explicar en español. Comentarios del código, textos de la
+  interfaz y mensajes de commit en español.
+- **Commits y push los hace la usuaria.** No hacer `git commit`, `git push` ni
+  reescribir el historial a menos que lo pida explícitamente. Al terminar un cambio,
+  darle los comandos para que ella los ejecute.
+- **Nunca agregar `Co-Authored-By`** ni ninguna mención a Claude en commits, pull
+  requests, tags o archivos. Solo su cuenta de GitHub debe aparecer como
+  colaboradora. Esto aplica también si ella pide que Claude haga el commit.
+- **Gitflow:** `main` = versión estable (con tags `vX.Y.Z`), `develop` = integración
+  y rama por defecto. Cada cambio nuevo va en `feature/nombre-corto` desde `develop`;
+  versiones en `release/X.Y.Z`; arreglos urgentes en `hotfix/X.Y.Z` desde `main`.
+  Usar `git merge --no-ff`.
+- Al darle comandos para zsh, no poner comentarios con paréntesis en la misma línea
+  de un comando.
+
+## Cómo está hecho
+
+- Flutter web (Dart). Sin Firebase ni servidor: los datos se guardan en IndexedDB del
+  navegador con `hive_ce` (`lib/data/storage.dart`), una caja por colección con
+  documentos JSON. `MemoryStorage` se usa en las pruebas.
+- `lib/data/store.dart` (`AppStore`, un `ChangeNotifier`) tiene todo el estado y las
+  operaciones; las pantallas lo leen con `StoreScope.of(context)` y actúan con
+  `StoreScope.read(context)`.
+- Modelos en `lib/models/models.dart` (Ingredient, StockMovement, Recipe, Product,
+  Order con sus Payment, Expense) con `toMap`/`fromMap` y campos de JSON en español.
+- Cálculos puros en `lib/logic/costing.dart` (escalar recetas, costos, margen,
+  ingredientes necesarios) y unidades en `lib/core/units.dart`
+  (`convertWithDensity` usa los «gramos por taza» del ingrediente; lb = 500 g).
+- Reglas de negocio: al pasar un pedido a «En preparación» se descuentan del
+  inventario los ingredientes de sus recetas (`stockApplied`) y el pedido guarda
+  lo descontado (`consumed`, JSON `stockDescontado`); al cancelarlo se devuelve
+  eso mismo (los pedidos viejos sin ese dato lo recalculan); editar un pedido ya descontado ajusta la diferencia. Una compra de
+  ingrediente (gasto) suma stock y fija el precio por unidad; borrarla lo revierte.
+- Impresión (comandas, producción, recetas): HTML generado en
+  `lib/print/print_html.dart` y abierto en pestaña nueva (`lib/web/`, con versión
+  vacía `browser_stub.dart` para las pruebas).
+- Costos: `productCostDetail` suma ingredientes + indirectos (`CostSettings.overheadRate`
+  sobre ingredientes) + `extraCost` + mano de obra (`Product.laborMinutes` ×
+  `CostSettings.hourlyRate`). Los ajustes viven en `ajustes.valorHora` e
+  `ajustes.indirectos`; en 0 dan el mismo costo que la v1.0.0.
+- Pagos: `Order.payments` (JSON `pagos`, con fecha, valor y `medio`); `deposit`
+  es la suma y se sigue guardando como `abono` para respaldos viejos. Un pedido
+  sin `pagos` convierte su `abono` en un pago con medio `otro`. `paymentsBetween`
+  alimenta la sección Caja (`screens/cash_screen.dart`).
+- WhatsApp: `lib/logic/whatsapp.dart` arma el texto y el enlace `wa.me` (celular
+  colombiano de 10 cifras → indicativo 57); `screens/whatsapp_dialog.dart` lo
+  muestra para editar y lo abre con `openUrl`. No envía nada solo: abre el chat.
+- Respaldo: exportar/importar JSON desde Ajustes (`exportData` / `importData`).
+  `downloadBackup` (en `settings_screen.dart`) anota `lastBackup`
+  (`ajustes.ultimoRespaldo`); Inicio avisa si pasan `kBackupReminderDays` (7) días.
+  Cambiar el formato de datos exige mantener compatibilidad con respaldos viejos.
+
+## Comandos
+
+- Abrir para uso real: doble clic en `abrir_panel.command` (compila con
+  `flutter build web --release --no-web-resources-cdn` y sirve en
+  `http://localhost:8787` con Chrome). El puerto no se debe cambiar: los datos del
+  navegador están ligados a esa dirección.
+- Desarrollo: `flutter run -d chrome` (datos temporales).
+- Antes de dar algo por terminado: `flutter analyze` sin avisos y `flutter test` en
+  verde. Si se agregan pantallas o formularios, sumarlos al recorrido de
+  `test/app_test.dart`.

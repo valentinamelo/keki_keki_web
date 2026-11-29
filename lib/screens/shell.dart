@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import 'cash_screen.dart';
 import 'dashboard_screen.dart';
 import 'expenses_screen.dart';
 import 'inventory_screen.dart';
@@ -17,6 +18,7 @@ import 'settings_screen.dart';
 enum Section {
   inicio('Inicio', Icons.space_dashboard_outlined, Icons.space_dashboard),
   pedidos('Pedidos', Icons.receipt_long_outlined, Icons.receipt_long),
+  caja('Caja', Icons.point_of_sale_outlined, Icons.point_of_sale),
   produccion('Producción', Icons.soup_kitchen_outlined, Icons.soup_kitchen),
   productos('Productos', Icons.cake_outlined, Icons.cake),
   recetas('Recetas', Icons.menu_book_outlined, Icons.menu_book),
@@ -57,6 +59,7 @@ class _ShellState extends State<Shell> {
   Widget _page() => switch (_section) {
         Section.inicio => const DashboardScreen(),
         Section.pedidos => const OrdersScreen(),
+        Section.caja => const CashScreen(),
         Section.produccion => const ProductionScreen(),
         Section.productos => const ProductsScreen(),
         Section.recetas => const RecipesScreen(),

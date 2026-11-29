@@ -252,6 +252,7 @@ class Product {
     this.recipeId,
     this.portions = 1,
     this.extraCost = 0,
+    this.laborMinutes = 0,
     this.active = true,
   });
 
@@ -264,6 +265,9 @@ class Product {
 
   /// Costos que no están en la receta: caja, base, topper…
   final int extraCost;
+
+  /// Minutos de trabajo por unidad (hornear, rellenar, decorar, empacar).
+  final double laborMinutes;
   final bool active;
 
   Product copyWith({
@@ -274,6 +278,7 @@ class Product {
     bool clearRecipe = false,
     double? portions,
     int? extraCost,
+    double? laborMinutes,
     bool? active,
   }) =>
       Product(
@@ -284,6 +289,7 @@ class Product {
         recipeId: clearRecipe ? null : recipeId ?? this.recipeId,
         portions: portions ?? this.portions,
         extraCost: extraCost ?? this.extraCost,
+        laborMinutes: laborMinutes ?? this.laborMinutes,
         active: active ?? this.active,
       );
 
@@ -295,6 +301,7 @@ class Product {
         'recetaId': recipeId,
         'porciones': portions,
         'costoExtra': extraCost,
+        'minutosTrabajo': laborMinutes,
         'activo': active,
       };
 
@@ -306,6 +313,7 @@ class Product {
         recipeId: m['recetaId'] as String?,
         portions: _d(m['porciones'], 1),
         extraCost: _i(m['costoExtra']),
+        laborMinutes: _d(m['minutosTrabajo']),
         active: m['activo'] as bool? ?? true,
       );
 }
@@ -364,6 +372,51 @@ enum OrderChannel {
       .firstWhere((c) => c.name == n, orElse: () => OrderChannel.whatsapp);
 }
 
+/// Cómo pagó el cliente.
+enum PaymentMethod {
+  efectivo('Efectivo'),
+  nequi('Nequi'),
+  daviplata('Daviplata'),
+  transferencia('Transferencia'),
+  tarjeta('Tarjeta'),
+  otro('Otro / sin dato');
+
+  const PaymentMethod(this.label);
+  final String label;
+
+  static PaymentMethod fromName(Object? n) => PaymentMethod.values
+      .firstWhere((m) => m.name == n, orElse: () => PaymentMethod.otro);
+}
+
+/// Un pago (abono o saldo) que hizo el cliente para un pedido.
+class Payment {
+  const Payment({
+    required this.id,
+    required this.date,
+    required this.amount,
+    this.method = PaymentMethod.efectivo,
+  });
+
+  final String id;
+  final DateTime date;
+  final int amount;
+  final PaymentMethod method;
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'fecha': date.toIso8601String(),
+        'valor': amount,
+        'medio': method.name,
+      };
+
+  factory Payment.fromMap(Map<String, dynamic> m) => Payment(
+        id: m['id'] as String? ?? newId(),
+        date: _date(m['fecha']) ?? DateTime.now(),
+        amount: _i(m['valor']),
+        method: PaymentMethod.fromName(m['medio']),
+      );
+}
+
 /// Línea de un pedido. Copia nombre y precio del producto para que el pedido
 /// no cambie si después se edita el catálogo.
 class OrderItem {
@@ -416,9 +469,10 @@ class Order {
     this.address = '',
     this.deliveryFee = 0,
     this.items = const [],
-    this.deposit = 0,
+    this.payments = const [],
     this.status = OrderStatus.pendiente,
     this.stockApplied = false,
+    this.consumed,
     this.notes = '',
   });
 
@@ -440,16 +494,24 @@ class Order {
   final int deliveryFee;
   final List<OrderItem> items;
 
-  /// Lo que el cliente ya pagó (abono).
-  final int deposit;
+  /// Pagos del cliente, del más antiguo al más reciente.
+  final List<Payment> payments;
   final OrderStatus status;
 
   /// `true` si ya se descontaron sus ingredientes del inventario.
   final bool stockApplied;
+
+  /// Lo que se descontó del inventario (id del ingrediente → cantidad en su
+  /// unidad), para devolver exactamente eso aunque después cambien las
+  /// recetas. `null` en pedidos guardados antes de llevar este dato.
+  final Map<String, double>? consumed;
   final String notes;
 
   int get subtotal => items.fold(0, (s, i) => s + i.subtotal);
   int get total => subtotal + deliveryFee;
+
+  /// Lo que el cliente ya pagó (suma de los abonos).
+  int get deposit => payments.fold(0, (s, p) => s + p.amount);
 
   /// Lo que falta por cobrar.
   int get balance => max(0, total - deposit);
@@ -464,9 +526,11 @@ class Order {
     String? address,
     int? deliveryFee,
     List<OrderItem>? items,
-    int? deposit,
+    List<Payment>? payments,
     OrderStatus? status,
     bool? stockApplied,
+    Map<String, double>? consumed,
+    bool clearConsumed = false,
     String? notes,
   }) =>
       Order(
@@ -481,9 +545,10 @@ class Order {
         address: address ?? this.address,
         deliveryFee: deliveryFee ?? this.deliveryFee,
         items: items ?? this.items,
-        deposit: deposit ?? this.deposit,
+        payments: payments ?? this.payments,
         status: status ?? this.status,
         stockApplied: stockApplied ?? this.stockApplied,
+        consumed: clearConsumed ? null : consumed ?? this.consumed,
         notes: notes ?? this.notes,
       );
 
@@ -499,19 +564,26 @@ class Order {
         'direccion': address,
         'valorDomicilio': deliveryFee,
         'items': [for (final i in items) i.toMap()],
+        // «abono» se sigue guardando para que lo lean respaldos y versiones
+        // anteriores; el detalle está en «pagos».
         'abono': deposit,
+        'pagos': [for (final p in payments) p.toMap()],
         'estado': status.name,
         'stockAplicado': stockApplied,
+        if (consumed != null) 'stockDescontado': consumed,
         'notas': notes,
       };
 
-  factory Order.fromMap(Map<String, dynamic> m) => Order(
-        id: m['id'] as String,
+  factory Order.fromMap(Map<String, dynamic> m) {
+    final id = m['id'] as String;
+    final created = _date(m['creado']) ?? DateTime.now();
+    return Order(
+        id: id,
         number: _i(m['numero']),
         client: m['cliente'] as String? ?? '',
         phone: m['telefono'] as String? ?? '',
         channel: OrderChannel.fromName(m['canal']),
-        createdAt: _date(m['creado']) ?? DateTime.now(),
+        createdAt: created,
         dueAt: _date(m['entrega']) ?? DateTime.now(),
         delivery: m['domicilio'] as bool? ?? false,
         address: m['direccion'] as String? ?? '',
@@ -520,11 +592,34 @@ class Order {
           for (final i in (m['items'] as List? ?? const []))
             OrderItem.fromMap(Map<String, dynamic>.from(i as Map)),
         ],
-        deposit: _i(m['abono']),
+        payments: _payments(m, id, created),
         status: OrderStatus.fromName(m['estado']),
         stockApplied: m['stockAplicado'] as bool? ?? false,
+        consumed: m['stockDescontado'] is Map
+            ? {
+                for (final e in (m['stockDescontado'] as Map).entries)
+                  e.key as String: _d(e.value),
+              }
+            : null,
         notes: m['notas'] as String? ?? '',
       );
+  }
+
+  /// Lee los pagos. Los pedidos de la versión 1.0.0 solo tienen «abono»: se
+  /// vuelve un pago con la fecha del pedido y el medio «sin dato».
+  static List<Payment> _payments(
+      Map<String, dynamic> m, String orderId, DateTime created) {
+    final list = m['pagos'];
+    if (list is List) {
+      return [
+        for (final p in list) Payment.fromMap(Map<String, dynamic>.from(p as Map)),
+      ]..sort((a, b) => a.date.compareTo(b.date));
+    }
+    final old = _i(m['abono']);
+    return old > 0
+        ? [Payment(id: '$orderId-abono', date: created, amount: old, method: PaymentMethod.otro)]
+        : const [];
+  }
 }
 
 // ---------------------------------------------------------------------------

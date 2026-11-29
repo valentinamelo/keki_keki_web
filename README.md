@@ -26,20 +26,23 @@ al cerrar): `flutter run -d chrome`.
   se pierden.
 - Por eso: **Ajustes › Descargar respaldo** cada semana, y guarda el archivo `.json`
   en Drive o en una memoria. **Restaurar respaldo** lo vuelve a cargar.
+- Si pasan 7 días o más sin descargar un respaldo, **Inicio muestra un aviso** con
+  el botón para hacerlo. En Ajustes se ve la fecha del último.
 - Para probar sin miedo: **Ajustes › Cargar ejemplos** (reemplaza lo que haya).
 
 ## Qué hace cada sección
 
 | Sección | Para qué |
 |---|---|
-| **Inicio** | Ventas, gastos y utilidad del mes; lo que falta por cobrar; próximos pedidos (y atrasados); ingredientes por comprar; gastos por categoría. |
-| **Pedidos** | Crear, editar y seguir pedidos (cliente, canal, fecha y hora, domicilio, productos con personalización, abono). Filtros por estado y fecha, búsqueda, cobrar saldos, imprimir comanda. Estados: Pendiente → En preparación → Listo → Entregado (o Cancelado). |
+| **Inicio** | Aviso si toca descargar un respaldo; ventas, gastos y utilidad del mes; lo que falta por cobrar; próximos pedidos (y atrasados); ingredientes por comprar; gastos por categoría. |
+| **Pedidos** | Crear, editar y seguir pedidos (cliente, canal, fecha y hora, domicilio, productos con personalización, abono). Filtros por estado y fecha, búsqueda, registrar pagos (valor, medio y fecha; se pueden borrar si fueron un error), imprimir comanda y escribirle al cliente por **WhatsApp** (confirmar el pedido, avisar que está listo o recordar el saldo, con el mensaje ya escrito). Estados: Pendiente → En preparación → Listo → Entregado (o Cancelado). |
+| **Caja** | Lo que se cobró en un día (hoy, ayer u otro), separado por medio de pago (efectivo, Nequi, Daviplata, transferencia, tarjeta), el efectivo que debería haber, los gastos de ese día y lo cobrado en el mes. |
 | **Producción** | Comandas del día elegido (hoy, mañana…) y los ingredientes que necesitan, comparados con el stock: qué falta comprar. Imprime todas las comandas o la lista de producción. |
-| **Productos** | Lo que se vende, con su receta y cuántas porciones usa. Calcula costo, margen y un precio sugerido (margen del 60 %). |
+| **Productos** | Lo que se vende, con su receta y cuántas porciones usa. Calcula costo (con minutos de trabajo por unidad), margen y un precio sugerido (margen del 60 %). |
 | **Recetas** | Ingredientes, preparación y rendimiento. Escala por porciones (×½, ×2, ×3 o cualquier número) o por tamaño de molde redondo; muestra las cantidades como en la receta, en gramos o en la unidad del inventario; calcula costo total y por porción. Se puede imprimir. |
 | **Inventario** | Ingredientes con stock, mínimo para avisar, precio por unidad, valor en bodega. Registrar compras, ajustar por conteo e historial de movimientos. |
 | **Gastos** | Gastos por mes y categoría; exportar a Excel (CSV). Una compra de ingrediente suma la cantidad al inventario y actualiza su precio. |
-| **Ajustes** | Nombre del negocio (sale en las comandas), respaldo, datos de ejemplo y borrar todo. |
+| **Ajustes** | Nombre del negocio (sale en las comandas), costos (valor de tu hora de trabajo e indirectos), respaldo, datos de ejemplo y borrar todo. |
 
 ## Cómo se conectan las piezas
 
@@ -53,11 +56,19 @@ Producto (precio; usa P porciones de la receta + costo extra de empaque)
 Pedido (líneas con producto, cantidad y personalización)
 ```
 
-- **Costo de un producto** = costo de la receta ÷ porciones de la receta × porciones
-  que usa el producto + costo extra.
+- **Costo de un producto** = ingredientes (costo de la receta ÷ porciones de la
+  receta × porciones que usa) + indirectos (un % de los ingredientes, por gas, luz
+  y agua) + costo extra (empaque) + mano de obra (minutos de trabajo × valor de la
+  hora). El % y el valor de la hora se ponen en **Ajustes › Costos**; vacíos no
+  suman. En Productos, al pasar el cursor sobre el costo se ve el detalle.
 - **Inventario automático:** cuando un pedido pasa a **En preparación**, se descuentan
-  los ingredientes de sus recetas (escaladas). Si se cancela, se devuelven. Si se edita
-  un pedido ya descontado, se ajusta la diferencia. Todo queda en el historial.
+  los ingredientes de sus recetas (escaladas) y el pedido guarda lo que se descontó.
+  Si se cancela, se devuelve exactamente eso, aunque la receta haya cambiado. Si se
+  edita un pedido ya descontado, se ajusta la diferencia. Todo queda en el historial.
+- **Pagos:** cada abono queda con su fecha y su medio. Lo abonado y el saldo del
+  pedido salen de la suma de sus pagos, y la Caja los agrupa por día. Los pedidos
+  de respaldos anteriores, que solo tenían un abono, quedan con un pago en la fecha
+  del pedido y el medio «Otro / sin dato».
 - **Compras:** un gasto marcado como compra de ingrediente suma stock y fija el nuevo
   precio por unidad (valor pagado ÷ cantidad). Borrar o editar la compra lo revierte.
 
@@ -83,6 +94,7 @@ lib/
     theme.dart              Colores y tema de Keki Keki
   models/models.dart        Ingrediente, Movimiento, Receta, Producto, Pedido, Gasto
   logic/costing.dart        Escalar recetas, costos, márgenes e ingredientes necesarios
+  logic/whatsapp.dart       Mensajes para clientes y enlace wa.me
   data/
     storage.dart            Guardado en IndexedDB (Hive) o en memoria (pruebas)
     store.dart              Estado de la app y todas las operaciones (inventario, pedidos…)
@@ -94,10 +106,15 @@ lib/
 test/
   logic_test.dart           Unidades, escalado, costos, ingredientes necesarios
   store_test.dart           Inventario con pedidos y compras, consecutivos, respaldo
+  whatsapp_test.dart        Celulares y textos de los mensajes de WhatsApp
   app_test.dart             Recorrido por todas las secciones y formularios
 ```
 
-Pruebas: `flutter test` (13 pruebas). Análisis: `flutter analyze`.
+Pruebas: `flutter test` (25 pruebas). Análisis: `flutter analyze`.
+
+## Versiones
+
+Lo que cambia en cada versión está en [CHANGELOG.md](CHANGELOG.md).
 
 ## Limitaciones
 

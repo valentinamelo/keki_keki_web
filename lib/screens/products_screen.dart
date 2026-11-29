@@ -10,6 +10,14 @@ import '../logic/costing.dart';
 import '../models/models.dart';
 import '../widgets/common.dart';
 
+/// Detalle del costo para un aviso: «Ingredientes $8.000 + …».
+String costBreakdown(ProductCost c) => [
+      'Ingredientes ${cop(c.ingredients)}',
+      if (c.overhead > 0) 'Indirectos ${cop(c.overhead)}',
+      if (c.extra > 0) 'Empaque y extras ${cop(c.extra)}',
+      if (c.labor > 0) 'Mano de obra ${cop(c.labor)}',
+    ].join(' + ');
+
 /// Margen que se usa para el precio sugerido.
 const double kTargetMargin = 0.6;
 
@@ -65,7 +73,10 @@ class ProductsScreen extends StatelessWidget {
         const SizedBox(height: 10),
         Text(
           'Margen = (precio − costo) ÷ precio. Verde desde 50 %, ámbar desde 30 %. '
-          'El precio sugerido busca un margen de ${(kTargetMargin * 100).round()} %.',
+          'El precio sugerido busca un margen de ${(kTargetMargin * 100).round()} %. '
+          'El costo incluye ingredientes, empaque y, si los configuras en Ajustes › '
+          'Costos, indirectos y mano de obra (pasa el cursor sobre el costo para '
+          'ver el detalle).',
           style: const TextStyle(fontSize: 12, color: KekiColors.text2),
         ),
       ],
@@ -83,7 +94,8 @@ class _ProductRow extends StatelessWidget {
     final store = StoreScope.of(context);
     final p = product;
     final recipe = store.recipes[p.recipeId];
-    final cost = store.costOfProduct(p);
+    final detail = store.costDetailOf(p);
+    final cost = detail?.total;
     final m = margin(p.price, cost);
     return Opacity(
       opacity: p.active ? 1 : 0.55,
@@ -118,9 +130,10 @@ class _ProductRow extends StatelessWidget {
             Expanded(
               flex: 2,
               child: Tooltip(
-                message: cost == null
+                message: detail == null
                     ? 'Asigna una receta para calcular el costo'
-                    : 'Precio sugerido: ${cop(suggestedPrice(cost, kTargetMargin))}',
+                    : '${costBreakdown(detail)}\n'
+                        'Precio sugerido: ${cop(suggestedPrice(detail.total, kTargetMargin))}',
                 child: Text(cost == null ? '—' : cop(cost)),
               ),
             ),
@@ -191,12 +204,14 @@ class _ProductFormState extends State<_ProductForm> {
   late final _portions =
       TextEditingController(text: _p == null ? '12' : number(_p.portions, decimals: 2));
   late final _extra = TextEditingController(text: _p == null ? '0' : '${_p.extraCost}');
+  late final _minutes = TextEditingController(
+      text: _p == null || _p.laborMinutes == 0 ? '' : number(_p.laborMinutes));
   late String? _recipeId = _p?.recipeId;
   late bool _active = _p?.active ?? true;
 
   @override
   void dispose() {
-    for (final c in [_name, _category, _price, _portions, _extra]) {
+    for (final c in [_name, _category, _price, _portions, _extra, _minutes]) {
       c.dispose();
     }
     super.dispose();
@@ -210,6 +225,7 @@ class _ProductFormState extends State<_ProductForm> {
         recipeId: _recipeId,
         portions: parseNumber(_portions.text) ?? 1,
         extraCost: int.tryParse(_extra.text) ?? 0,
+        laborMinutes: parseNumber(_minutes.text) ?? 0,
         active: _active,
       );
 
@@ -223,8 +239,10 @@ class _ProductFormState extends State<_ProductForm> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final draft = _build();
-    final cost = store.costOfProduct(draft);
+    final detail = store.costDetailOf(draft);
+    final cost = detail?.total;
     final m = margin(draft.price, cost);
+    final hourly = store.costSettings.hourlyRate;
     final categories = {for (final p in store.products.values) p.category}
       ..removeWhere((c) => c.isEmpty);
     final digits = [FilteringTextInputFormatter.digitsOnly];
@@ -318,6 +336,19 @@ class _ProductFormState extends State<_ProductForm> {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _minutes,
+              decoration: InputDecoration(
+                labelText: 'Minutos de trabajo por unidad',
+                hintText: '45',
+                helperText: hourly == 0
+                    ? 'Hornear, rellenar, decorar y empacar. Pon el valor de tu hora '
+                        'en Ajustes › Costos para que se sume.'
+                    : 'Hornear, rellenar, decorar y empacar · tu hora vale ${cop(hourly)}',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _active,
@@ -330,12 +361,17 @@ class _ProductFormState extends State<_ProductForm> {
                 color: KekiColors.blueTint,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: cost == null
+              child: detail == null || cost == null
                   ? const Text('Elige una receta para calcular el costo y el margen.')
                   : Wrap(
                       spacing: 20,
                       runSpacing: 6,
                       children: [
+                        SizedBox(
+                          width: double.infinity,
+                          child: Text(costBreakdown(detail),
+                              style: const TextStyle(fontSize: 12.5, color: KekiColors.text2)),
+                        ),
                         Text('Costo: ${cop(cost)}',
                             style: const TextStyle(fontWeight: FontWeight.w700)),
                         Text('Margen: ${m == null ? '—' : '${(m * 100).round()} %'}',
