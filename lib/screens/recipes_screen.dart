@@ -89,8 +89,8 @@ class _RecipesScreenState extends State<RecipesScreen> {
             child: EmptyState(
               icon: Icons.menu_book_outlined,
               title: 'Aún no tienes recetas',
-              message: 'Primero registra los ingredientes en Inventario (con su '
-                  'precio) y luego crea la receta.',
+              message: 'Primero registra los ingredientes (con su precio) y '
+                  'luego crea la receta.',
               action: FilledButton.icon(
                 onPressed: () => showRecipeForm(context),
                 icon: const Icon(Icons.add),
@@ -102,7 +102,11 @@ class _RecipesScreenState extends State<RecipesScreen> {
           LayoutBuilder(builder: (context, c) {
             final detail = selected == null
                 ? const SizedBox()
-                : RecipeView(key: ValueKey(selected.id), recipe: selected);
+                : RecipeView(
+                    key: ValueKey(selected.id),
+                    recipe: selected,
+                    onOpenRecipe: (id) => setState(() => _selected = id),
+                  );
             if (c.maxWidth < 900) {
               return Column(children: [listPane, const SizedBox(height: 16), detail]);
             }
@@ -122,9 +126,12 @@ class _RecipesScreenState extends State<RecipesScreen> {
 
 /// Receta con su calculadora de porciones, conversión y costo.
 class RecipeView extends StatefulWidget {
-  const RecipeView({super.key, required this.recipe});
+  const RecipeView({super.key, required this.recipe, this.onOpenRecipe});
 
   final Recipe recipe;
+
+  /// Abre otra receta (al tocar una receta usada dentro de esta).
+  final void Function(String recipeId)? onOpenRecipe;
 
   @override
   State<RecipeView> createState() => _RecipeViewState();
@@ -166,6 +173,17 @@ class _RecipeViewState extends State<RecipeView> {
   }
 
   String _qtyText(ScaledItem s) {
+    if (s.isRecipe) {
+      // En gramos: las recetas completas se pasan a lo que rinden.
+      final sub = s.recipe;
+      if (_display == _Display.peso &&
+          s.unit == Unit.unidad &&
+          sub != null &&
+          sub.yieldQty > 0) {
+        return friendlyQty(s.qty * sub.yieldQty, sub.yieldUnit);
+      }
+      return s.qtyText;
+    }
     final ing = s.ingredient;
     switch (_display) {
       case _Display.receta:
@@ -189,11 +207,12 @@ class _RecipeViewState extends State<RecipeView> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final r = store.recipes[widget.recipe.id] ?? widget.recipe;
-    final scaled = scaleRecipe(r, _target, store.ingredients);
+    final scaled = store.scaled(r, _target);
     final cost = store.costOf(r);
     final factor = scaleFactor(r, _target);
     final scaledCost = cost.total * factor;
     final products = store.productsUsing(r.id);
+    final parents = store.recipesUsingRecipe(r.id);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -235,9 +254,15 @@ class _RecipeViewState extends State<RecipeView> {
                 onPressed: () async {
                   final ok = await confirm(context,
                       title: '¿Borrar «${r.name}»?',
-                      message: products.isEmpty
-                          ? 'Esta acción no se puede deshacer.'
-                          : 'La usan ${products.length} producto(s), que quedarán sin receta.');
+                      message: [
+                        if (products.isNotEmpty)
+                          'La usan ${products.length} producto(s), que quedarán sin receta.',
+                        if (parents.isNotEmpty)
+                          'Está dentro de ${parents.map((p) => p.name).join(', ')}: '
+                              'esas recetas quedarán incompletas.',
+                        if (products.isEmpty && parents.isEmpty)
+                          'Esta acción no se puede deshacer.',
+                      ].join(' '));
                   if (ok && context.mounted) await StoreScope.read(context).deleteRecipe(r.id);
                 },
                 icon: const Icon(Icons.delete_outline, color: KekiColors.red),
@@ -249,6 +274,7 @@ class _RecipeViewState extends State<RecipeView> {
             children: [
               Text(
                 'Rinde ${r.portions} porciones'
+                '${r.yieldQty > 0 ? ' · ${friendlyQty(r.yieldQty, r.yieldUnit)}' : ''}'
                 '${r.yieldNote.isNotEmpty ? ' · ${r.yieldNote}' : ''}',
                 style: const TextStyle(color: KekiColors.text2),
               ),
@@ -256,6 +282,12 @@ class _RecipeViewState extends State<RecipeView> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text('La usan: ${products.map((p) => p.name).join(', ')}',
+                      style: const TextStyle(fontSize: 12.5, color: KekiColors.text2)),
+                ),
+              if (parents.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('Va dentro de: ${parents.map((p) => p.name).join(', ')}',
                       style: const TextStyle(fontSize: 12.5, color: KekiColors.text2)),
                 ),
             ],
@@ -332,7 +364,27 @@ class _RecipeViewState extends State<RecipeView> {
                       border: Border(top: BorderSide(color: KekiColors.border))),
                   child: Row(
                     children: [
-                      Expanded(flex: 4, child: Text(s.name)),
+                      Expanded(
+                        flex: 4,
+                        child: s.isRecipe && s.recipe != null && widget.onOpenRecipe != null
+                            ? InkWell(
+                                onTap: () => widget.onOpenRecipe!(s.recipe!.id),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.menu_book_outlined,
+                                        size: 16, color: KekiColors.blueDeep),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(s.name,
+                                          style: const TextStyle(
+                                              color: KekiColors.blueDeep,
+                                              decoration: TextDecoration.underline)),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : Text(s.name),
+                      ),
                       Expanded(
                           flex: 3,
                           child: Text(_qtyText(s),
@@ -398,13 +450,21 @@ enum _Display { receta, peso, inventario }
 Future<Recipe?> showRecipeForm(BuildContext context, {Recipe? recipe}) =>
     showDialog<Recipe>(context: context, builder: (_) => _RecipeForm(recipe: recipe));
 
+/// Línea editable: [ref] es `i:id` para un ingrediente o `r:id` para
+/// una receta usada dentro.
 class _ItemDraft {
-  _ItemDraft({this.ingredientId, double qty = 0, this.unit = Unit.g})
+  _ItemDraft({this.ref, double qty = 0, this.unit = Unit.g})
       : qty = TextEditingController(text: qty == 0 ? '' : number(qty, decimals: 3));
 
-  String? ingredientId;
+  factory _ItemDraft.of(RecipeItem i) => _ItemDraft(
+      ref: i.isRecipe ? 'r:${i.recipeId}' : 'i:${i.ingredientId}', qty: i.qty, unit: i.unit);
+
+  String? ref;
   final TextEditingController qty;
   Unit unit;
+
+  bool get isRecipe => ref?.startsWith('r:') ?? false;
+  String? get id => ref?.substring(2);
 }
 
 class _RecipeForm extends StatefulWidget {
@@ -422,17 +482,19 @@ class _RecipeFormState extends State<_RecipeForm> {
   late final _name = TextEditingController(text: _r?.name);
   late final _portions = TextEditingController(text: '${_r?.portions ?? 12}');
   late final _yield = TextEditingController(text: _r?.yieldNote);
+  late final _yieldQty = TextEditingController(
+      text: _r == null || _r.yieldQty == 0 ? '' : number(_r.yieldQty, decimals: 3));
+  late Unit _yieldUnit = _r?.yieldUnit ?? Unit.g;
   late final _steps = TextEditingController(text: _r?.steps);
   late final _notes = TextEditingController(text: _r?.notes);
   late final List<_ItemDraft> _items = [
-    for (final i in widget.recipe?.items ?? const <RecipeItem>[])
-      _ItemDraft(ingredientId: i.ingredientId, qty: i.qty, unit: i.unit),
+    for (final i in widget.recipe?.items ?? const <RecipeItem>[]) _ItemDraft.of(i),
     if ((widget.recipe?.items ?? const []).isEmpty) _ItemDraft(),
   ];
 
   @override
   void dispose() {
-    for (final c in [_name, _portions, _yield, _steps, _notes]) {
+    for (final c in [_name, _portions, _yield, _yieldQty, _steps, _notes]) {
       c.dispose();
     }
     for (final i in _items) {
@@ -445,9 +507,10 @@ class _RecipeFormState extends State<_RecipeForm> {
     if (!_formKey.currentState!.validate()) return false;
     final items = [
       for (final i in _items)
-        if (i.ingredientId != null && (parseNumber(i.qty.text) ?? 0) > 0)
+        if (i.id != null && (parseNumber(i.qty.text) ?? 0) > 0)
           RecipeItem(
-              ingredientId: i.ingredientId!,
+              ingredientId: i.isRecipe ? '' : i.id!,
+              recipeId: i.isRecipe ? i.id : null,
               qty: parseNumber(i.qty.text)!,
               unit: i.unit),
     ];
@@ -456,6 +519,8 @@ class _RecipeFormState extends State<_RecipeForm> {
       name: _name.text.trim(),
       portions: int.parse(_portions.text.trim()),
       yieldNote: _yield.text.trim(),
+      yieldQty: parseNumber(_yieldQty.text) ?? 0,
+      yieldUnit: _yieldUnit,
       items: items,
       steps: _steps.text.trim(),
       notes: _notes.text.trim(),
@@ -469,6 +534,16 @@ class _RecipeFormState extends State<_RecipeForm> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final ingredients = store.ingredientList;
+    final selfId = _r?.id;
+    // Recetas que se pueden usar dentro: ni esta ni las que ya la contienen.
+    final usable = [
+      for (final r in store.recipeList)
+        if (r.id != selfId && (selfId == null || !recipeContains(r, selfId, store.recipes))) r,
+    ];
+    final refs = {
+      for (final i in ingredients) 'i:${i.id}',
+      for (final r in usable) 'r:${r.id}',
+    };
     return FormDialog(
       title: _r == null ? 'Nueva receta' : 'Editar receta',
       width: 720,
@@ -512,16 +587,56 @@ class _RecipeFormState extends State<_RecipeForm> {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 160,
+                  child: TextFormField(
+                    controller: _yieldQty,
+                    decoration: const InputDecoration(labelText: 'Rinde en peso/volumen'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 100,
+                  child: DropdownButtonFormField<Unit>(
+                    isExpanded: true,
+                    initialValue: _yieldUnit,
+                    decoration: const InputDecoration(labelText: 'Unidad'),
+                    items: [
+                      for (final u in Unit.values)
+                        if (u.dimension == Dimension.masa || u.dimension == Dimension.volumen)
+                          DropdownMenuItem(value: u, child: Text(u.symbol)),
+                    ],
+                    onChanged: (u) => setState(() => _yieldUnit = u ?? _yieldUnit),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Opcional. Ej.: el chantilly rinde 250 g. Sirve para usar esta '
+                      'receta dentro de otras en gramos (si no, se usa en recetas completas).',
+                      style: TextStyle(fontSize: 12, color: KekiColors.text2),
+                    ),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 16),
             Row(
               children: [
                 const Expanded(
-                  child: Text('Ingredientes', style: TextStyle(fontWeight: FontWeight.w700)),
+                  child: Text('Ingredientes y recetas que lleva',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
                 ),
                 TextButton.icon(
                   onPressed: () => showIngredientForm(context),
                   icon: const Icon(Icons.add, size: 16),
-                  label: const Text('Crear ingrediente en inventario'),
+                  label: const Text('Crear ingrediente'),
                 ),
               ],
             ),
@@ -536,18 +651,44 @@ class _RecipeFormState extends State<_RecipeForm> {
                     Expanded(
                       flex: 4,
                       child: DropdownButtonFormField<String>(
-                        initialValue: ingredients.any((x) => x.id == _items[i].ingredientId)
-                            ? _items[i].ingredientId
-                            : null,
+                        initialValue:
+                            refs.contains(_items[i].ref) ? _items[i].ref : null,
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Ingrediente'),
+                        decoration: const InputDecoration(labelText: 'Ingrediente o receta'),
                         items: [
                           for (final ing in ingredients)
-                            DropdownMenuItem(value: ing.id, child: Text(ing.name)),
+                            DropdownMenuItem(value: 'i:${ing.id}', child: Text(ing.name)),
+                          if (usable.isNotEmpty)
+                            const DropdownMenuItem(
+                              enabled: false,
+                              value: '_recetas',
+                              child: Text('— Recetas —',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w700, color: KekiColors.text2)),
+                            ),
+                          for (final r in usable)
+                            DropdownMenuItem(
+                              value: 'r:${r.id}',
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.menu_book_outlined,
+                                      size: 16, color: KekiColors.blueDeep),
+                                  const SizedBox(width: 6),
+                                  Flexible(child: Text(r.name, overflow: TextOverflow.ellipsis)),
+                                ],
+                              ),
+                            ),
                         ],
-                        onChanged: (id) => setState(() {
-                          _items[i].ingredientId = id;
-                          final ing = store.ingredients[id];
+                        onChanged: (ref) => setState(() {
+                          _items[i].ref = ref;
+                          if (_items[i].isRecipe) {
+                            // Por defecto, en lo que rinde o en recetas completas.
+                            final sub = store.recipes[_items[i].id];
+                            _items[i].unit =
+                                sub != null && sub.yieldQty > 0 ? sub.yieldUnit : Unit.unidad;
+                            return;
+                          }
+                          final ing = store.ingredients[_items[i].id];
                           // Por defecto, la misma familia de unidad del inventario.
                           if (ing != null &&
                               ing.toStockUnit(1, _items[i].unit) == null) {
@@ -572,12 +713,18 @@ class _RecipeFormState extends State<_RecipeForm> {
                     SizedBox(
                       width: 120,
                       child: DropdownButtonFormField<Unit>(
+                        // Se redibuja al elegir una receta (cambia la unidad).
+                        key: ValueKey('${_items[i].ref}-${_items[i].unit}'),
                         isExpanded: true,
                         initialValue: _items[i].unit,
                         decoration: const InputDecoration(labelText: 'Unidad'),
                         items: [
                           for (final u in Unit.values)
-                            DropdownMenuItem(value: u, child: Text(u.symbol)),
+                            DropdownMenuItem(
+                                value: u,
+                                child: Text(_items[i].isRecipe && u == Unit.unidad
+                                    ? 'receta'
+                                    : u.symbol)),
                         ],
                         onChanged: (u) => setState(() => _items[i].unit = u ?? Unit.g),
                       ),
@@ -585,14 +732,30 @@ class _RecipeFormState extends State<_RecipeForm> {
                     SizedBox(
                       width: 40,
                       child: Builder(builder: (context) {
-                        final ing = store.ingredients[_items[i].ingredientId];
+                        if (_items[i].isRecipe) {
+                          final sub = store.recipes[_items[i].id];
+                          if (sub == null ||
+                              recipeBatches(sub, 1, _items[i].unit) != null) {
+                            return const SizedBox();
+                          }
+                          return Tooltip(
+                            message: '«${sub.name}» no dice cuánto rinde en '
+                                '${_items[i].unit.plural}. Escríbelo en esa receta, '
+                                'o usa la unidad «receta».',
+                            child: const Padding(
+                              padding: EdgeInsets.only(top: 10),
+                              child: Icon(Icons.warning_amber, color: KekiColors.amber),
+                            ),
+                          );
+                        }
+                        final ing = store.ingredients[_items[i].id];
                         if (ing == null || ing.toStockUnit(1, _items[i].unit) != null) {
                           return const SizedBox();
                         }
                         return Tooltip(
                           message: 'No se puede pasar ${_items[i].unit.plural} a '
                               '${ing.unit.plural}. Agrega «gramos por taza» a '
-                              '${ing.name} en Inventario.',
+                              '${ing.name} en Ingredientes.',
                           child: const Padding(
                             padding: EdgeInsets.only(top: 10),
                             child: Icon(Icons.warning_amber, color: KekiColors.amber),
@@ -613,7 +776,7 @@ class _RecipeFormState extends State<_RecipeForm> {
               child: TextButton.icon(
                 onPressed: () => setState(() => _items.add(_ItemDraft())),
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('Agregar ingrediente'),
+                label: const Text('Agregar ingrediente o receta'),
               ),
             ),
             const SizedBox(height: 12),

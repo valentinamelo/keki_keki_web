@@ -60,6 +60,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Ingredientes para 24 porciones'), findsOneWidget);
 
+    // Una receta usada dentro de otra se abre al tocarla.
+    await tester.tap(find.text('Bizcocho de vainilla'));
+    await tester.pumpAndSettle();
+    final enlace = find.text('Chantilly con crema de leche').last;
+    await tester.ensureVisible(enlace);
+    await tester.pumpAndSettle();
+    await tester.tap(enlace);
+    await tester.pumpAndSettle();
+    expect(find.text('Va dentro de: Bizcocho de vainilla'), findsOneWidget);
+
     // Pedidos: avanzar el de María Fernanda (En preparación → Listo).
     await tester.tap(find.descendant(
         of: find.byType(NavigationRail), matching: find.text('Pedidos')));

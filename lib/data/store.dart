@@ -153,7 +153,16 @@ class AppStore extends ChangeNotifier {
   List<Ingredient> get lowStock =>
       ingredientList.where((i) => i.low).toList();
 
-  RecipeCost costOf(Recipe r) => recipeCost(r, ingredients);
+  RecipeCost costOf(Recipe r) => recipeCost(r, ingredients, recipes);
+
+  /// Ingredientes de [r] escalados a [portions] porciones.
+  List<ScaledItem> scaled(Recipe r, double portions) =>
+      scaleRecipe(r, portions, ingredients, recipes);
+
+  /// Recetas que usan la receta [recipeId] dentro (el chantilly en tortas).
+  List<Recipe> recipesUsingRecipe(String recipeId) => recipes.values
+      .where((r) => r.items.any((i) => i.recipeId == recipeId))
+      .toList();
 
   double? costOfProduct(Product p) =>
       productCost(p, recipes, ingredients, costSettings);

@@ -193,6 +193,22 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
         'notas': 'Dejar enfriar antes de cubrir.',
       },
       {
+        'id': 'r-chantilly',
+        'nombre': 'Chantilly con crema de leche',
+        'porciones': 1,
+        'rendimiento': 'Para cubrir una torta de 22 cm',
+        'rindeCantidad': 250,
+        'rindeUnidad': 'g',
+        'ingredientes': [
+          item('i-crema', 200, 'ml'),
+          item('i-azucar', 40, 'g'),
+          item('i-vainilla', 1, 'cdta'),
+        ],
+        'preparacion': 'Batir la crema bien fría con el azúcar y la vainilla '
+            'hasta que forme picos firmes.',
+        'notas': '',
+      },
+      {
         'id': 'r-vain',
         'nombre': 'Bizcocho de vainilla',
         'porciones': 12,
@@ -205,6 +221,8 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
           item('i-leche', 1, 'taza'),
           item('i-polvo', 2.5, 'cdta'),
           item('i-vainilla', 2, 'cdta'),
+          // El chantilly es otra receta: su costo y sus ingredientes se suman.
+          {'ingredienteId': '', 'recetaId': 'r-chantilly', 'cantidad': 250, 'unidad': 'g'},
         ],
         'preparacion': '1. Cremar mantequilla y azúcar.\n'
             '2. Agregar los huevos uno a uno.\n'
