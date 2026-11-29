@@ -365,6 +365,9 @@ class _PresentationDraft {
   Unit? unit;
   bool preferred;
 
+  /// `true` si no se ha escrito nada (se ignora al guardar).
+  bool get isBlank => [brand, qty, price, store].every((c) => c.text.trim().isEmpty);
+
   /// `null` si la fila está incompleta (sin cantidad o sin precio).
   Presentation? build(Unit fallback) {
     final q = parseNumber(qty.text) ?? 0;
@@ -388,6 +391,15 @@ class _PresentationDraft {
   }
 }
 
+/// Unidad en que conviene llevar el inventario según cómo se compra:
+/// gramos si se pesa, mililitros si es líquido, unidades o metros.
+Unit baseUnitFor(Unit u) => switch (u.dimension) {
+      Dimension.masa => Unit.g,
+      Dimension.volumen => Unit.ml,
+      Dimension.unidades => Unit.unidad,
+      Dimension.longitud => Unit.m,
+    };
+
 class _IngredientFormState extends State<_IngredientForm> {
   final _formKey = GlobalKey<FormState>();
   late final Ingredient? _i = widget.ingredient;
@@ -399,10 +411,16 @@ class _IngredientFormState extends State<_IngredientForm> {
       text: _i == null || _i.costPerUnit == 0 ? '' : number(_i.costPerUnit, decimals: 2));
   late final _cup = TextEditingController(
       text: _i == null || _i.gramsPerCup == 0 ? '' : number(_i.gramsPerCup));
-  late final _supplier = TextEditingController(text: _i?.supplier);
   late Unit _unit = _i?.unit ?? Unit.g;
+
+  /// Si se cambió a mano «Se lleva en»; si no, sigue a la presentación.
+  late bool _unitChosen = _i != null;
+
+  /// Un ingrediente nuevo arranca con una presentación en blanco para llenar.
   late final List<_PresentationDraft> _presentations = [
     for (final p in _i?.presentations ?? const <Presentation>[]) _PresentationDraft(p),
+    if ((_i?.presentations ?? const []).isEmpty && (_i?.costPerUnit ?? 0) == 0)
+      _PresentationDraft()..unit = Unit.g,
   ];
 
   /// Filas quitadas: sus campos se liberan al cerrar el formulario.
@@ -410,7 +428,7 @@ class _IngredientFormState extends State<_IngredientForm> {
 
   @override
   void dispose() {
-    for (final c in [_name, _category, _stock, _min, _cost, _cup, _supplier]) {
+    for (final c in [_name, _category, _stock, _min, _cost, _cup]) {
       c.dispose();
     }
     for (final p in [..._presentations, ..._removed]) {
@@ -431,15 +449,21 @@ class _IngredientFormState extends State<_IngredientForm> {
         minStock: parseNumber(_min.text) ?? 0,
         costPerUnit: parseNumber(_cost.text) ?? 0,
         gramsPerCup: parseNumber(_cup.text) ?? 0,
-        supplier: _supplier.text.trim(),
         presentations: _builtPresentations,
       );
 
+  /// Al cambiar la unidad de una presentación, el inventario la sigue
+  /// (solo en ingredientes nuevos y si no se eligió a mano).
+  void _followUnit(Unit u) {
+    if (_i == null && !_unitChosen) _unit = baseUnitFor(u);
+  }
+
   Future<bool> _save() async {
     if (!_formKey.currentState!.validate()) return false;
-    final incomplete = _presentations.where((d) => d.build(_unit) == null).length;
+    final incomplete =
+        _presentations.where((d) => !d.isBlank && d.build(_unit) == null).length;
     if (incomplete > 0) {
-      showSnack(context, 'Completa la cantidad y el precio de cada presentación, o bórrala');
+      showSnack(context, 'Escribe la cantidad y el precio de cada presentación, o quítala');
       return false;
     }
     final store = StoreScope.read(context);
@@ -463,11 +487,13 @@ class _IngredientFormState extends State<_IngredientForm> {
     final cupApplies = _unit.dimension == Dimension.masa;
     final draft = _draft();
     final costFrom = draft.costPresentation;
+    final several = _presentations.length > 1;
     final categories = {
       ...kIngredientCategories,
       for (final i in store.ingredients.values)
         if (i.category.isNotEmpty) i.category,
     }.toList();
+    const section = TextStyle(fontSize: 15, fontWeight: FontWeight.w700);
 
     return FormDialog(
       title: _i == null ? 'Nuevo ingrediente' : 'Editar ${_i.name}',
@@ -481,18 +507,17 @@ class _IngredientFormState extends State<_IngredientForm> {
             Row(
               children: [
                 Expanded(
-                  flex: 3,
                   child: TextFormField(
                     controller: _name,
                     autofocus: _i == null,
                     textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(labelText: 'Nombre'),
+                    decoration: const InputDecoration(
+                        labelText: 'Nombre', hintText: 'Harina de trigo'),
                     validator: (v) => (v ?? '').trim().isEmpty ? 'Escribe el nombre' : null,
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  flex: 3,
                   child: Autocomplete<String>(
                     initialValue: TextEditingValue(text: _category.text),
                     optionsBuilder: (v) => categories.where(
@@ -502,30 +527,94 @@ class _IngredientFormState extends State<_IngredientForm> {
                       controller: ctrl,
                       focusNode: focus,
                       decoration: const InputDecoration(
-                          labelText: 'Categoría', hintText: 'Lácteos, Empaques…'),
+                          labelText: 'Categoría', hintText: 'Harinas y almidones'),
                       onChanged: (v) => _category.text = v,
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Text(several ? 'Marcas y presentaciones' : 'Marca y presentación', style: section),
+            const SizedBox(height: 4),
+            Text(
+              several
+                  ? 'La que tenga ★ fija el costo en las recetas; si ninguna la tiene, '
+                      'se usa la más barata.'
+                  : 'Cómo lo compras: marca, cuánto trae el paquete y cuánto cuesta.',
+              style: const TextStyle(fontSize: 12.5, color: KekiColors.text2),
+            ),
+            const SizedBox(height: 10),
+            for (final d in _presentations) _presentationCard(d, draft, several),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => setState(() => _presentations.add(_PresentationDraft()
+                  ..unit = _presentations.isEmpty
+                      ? _unit
+                      : _presentations.last.unit ?? _unit)),
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(_presentations.isEmpty
+                    ? 'Agregar marca y presentación'
+                    : 'Otra marca o presentación'),
+              ),
+            ),
+            if (_presentations.isEmpty) ...[
+              const SizedBox(height: 4),
+              SizedBox(
+                width: 320,
+                child: TextFormField(
+                  controller: _cost,
+                  decoration: InputDecoration(
+                    labelText: 'Precio por ${_unit.symbol}',
+                    prefixText: '\$ ',
+                    helperText: 'Solo si no registras presentación',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: KekiColors.blueTint,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                draft.unitCost <= 0
+                    ? 'Escribe la presentación y su precio para calcular el valor unitario.'
+                    : 'Costo en recetas: ${unitPrice(draft.unitCost)} por ${_unit.symbol}'
+                        '${costFrom == null ? '' : ' · ${presentationLabel(costFrom)}'}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text('Inventario', style: section),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 SizedBox(
                   width: 170,
                   child: DropdownButtonFormField<Unit>(
+                    // Se redibuja cuando la presentación cambia la unidad.
+                    key: ValueKey(_unit),
                     isExpanded: true,
                     initialValue: _unit,
-                    decoration: const InputDecoration(labelText: 'Se lleva en'),
+                    decoration: const InputDecoration(
+                        labelText: 'Se lleva en', helperText: 'Para stock y recetas'),
                     items: [
                       for (final u in Unit.values)
                         DropdownMenuItem(value: u, child: Text('${u.plural} (${u.symbol})')),
                     ],
-                    onChanged: (u) => setState(() => _unit = u ?? _unit),
+                    onChanged: (u) => setState(() {
+                      _unit = u ?? _unit;
+                      _unitChosen = true;
+                    }),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
+                const SizedBox(width: 10),
                 Expanded(
                   child: TextFormField(
                     controller: _stock,
@@ -551,77 +640,10 @@ class _IngredientFormState extends State<_IngredientForm> {
                       labelText: 'Gramos por taza',
                       helperText: cupApplies ? 'Opcional · harina ≈ 125' : 'Solo si se pesa',
                     ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text('Marcas y presentaciones',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                ),
-                TextButton.icon(
-                  onPressed: () => setState(
-                      () => _presentations.add(_PresentationDraft()..unit = _unit)),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Agregar presentación'),
-                ),
-              ],
-            ),
-            if (_presentations.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: Text(
-                  'Agrega cada marca o tamaño en que lo compras (ej. Nariño, 2.500 g, '
-                  '\$8.800, Insumos). La marca con ★ fija el costo en las recetas; '
-                  'si no marcas ninguna, se usa la más barata.',
-                  style: TextStyle(fontSize: 12.5, color: KekiColors.text2),
-                ),
-              ),
-            for (final d in _presentations) _presentationRow(d, draft),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _cost,
-                    enabled: costFrom == null,
-                    decoration: InputDecoration(
-                      labelText: 'Precio por ${_unit.symbol} (sin presentaciones)',
-                      prefixText: '\$ ',
-                      helperText: costFrom == null
-                          ? 'Se actualiza con cada compra'
-                          : 'Lo fija la presentación ★',
-                    ),
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextFormField(
-                    controller: _supplier,
-                    decoration: const InputDecoration(labelText: 'Proveedor (opcional)'),
-                  ),
-                ),
               ],
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: KekiColors.blueTint,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                draft.unitCost <= 0
-                    ? 'Sin precio todavía: las recetas que lo usen avisarán.'
-                    : 'Costo en recetas: ${unitPrice(draft.unitCost)} por ${_unit.symbol}'
-                        '${costFrom == null ? ' (precio de la última compra)' : ' · ${presentationLabel(costFrom)}'}',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
             ),
           ],
         ),
@@ -629,87 +651,136 @@ class _IngredientFormState extends State<_IngredientForm> {
     );
   }
 
-  Widget _presentationRow(_PresentationDraft d, Ingredient draft) {
+  /// Tarjeta de una presentación: marca, cantidad + unidad, precio, dónde
+  /// comprar y el valor unitario que resulta.
+  Widget _presentationCard(_PresentationDraft d, Ingredient draft, bool several) {
     final built = d.build(_unit);
     final perUnit = built == null ? null : draft.priceFrom(built);
-    final convertible = built == null || perUnit != null;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final String valueText;
+    if (built == null) {
+      valueText = '—';
+    } else if (perUnit == null) {
+      valueText = 'Falta gramos por taza';
+    } else {
+      valueText = '${unitPrice(perUnit)} por ${_unit.symbol}';
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+      decoration: BoxDecoration(
+        border: Border.all(
+            color: d.preferred && several ? KekiColors.amber : KekiColors.border),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
         children: [
-          IconButton(
-            tooltip: d.preferred ? 'Marca preferida' : 'Marcar como preferida',
-            onPressed: () => setState(() {
-              final was = d.preferred;
-              for (final o in _presentations) {
-                o.preferred = false;
-              }
-              d.preferred = !was;
-            }),
-            icon: Icon(d.preferred ? Icons.star : Icons.star_border,
-                color: d.preferred ? KekiColors.amber : KekiColors.text2),
-          ),
-          Expanded(
-            flex: 3,
-            child: TextField(
-              controller: d.brand,
-              decoration: const InputDecoration(labelText: 'Marca'),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: 2,
-            child: TextField(
-              controller: d.qty,
-              decoration: const InputDecoration(labelText: 'Contenido'),
-              onChanged: (_) => setState(() {}),
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 88,
-            child: DropdownButtonFormField<Unit>(
-              isExpanded: true,
-              initialValue: d.unit ?? _unit,
-              decoration: const InputDecoration(labelText: 'Unidad'),
-              items: [
-                for (final u in Unit.values) DropdownMenuItem(value: u, child: Text(u.symbol)),
-              ],
-              onChanged: (u) => setState(() => d.unit = u),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: 2,
-            child: TextField(
-              controller: d.price,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                labelText: 'Precio',
-                prefixText: '\$ ',
-                helperText: perUnit == null
-                    ? (convertible ? null : 'Falta gramos por taza')
-                    : '${unitPrice(perUnit)}/${_unit.symbol}',
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: d.brand,
+                  decoration: const InputDecoration(labelText: 'Marca', hintText: 'Nariño'),
+                ),
               ),
-              onChanged: (_) => setState(() {}),
-            ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: d.qty,
+                  decoration: const InputDecoration(labelText: 'Cantidad', hintText: '1000'),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 130,
+                child: DropdownButtonFormField<Unit>(
+                  isExpanded: true,
+                  initialValue: d.unit ?? _unit,
+                  decoration: const InputDecoration(labelText: 'Unidad'),
+                  items: [
+                    for (final u in Unit.values)
+                      DropdownMenuItem(value: u, child: Text('${u.plural} (${u.symbol})')),
+                  ],
+                  onChanged: (u) => setState(() {
+                    d.unit = u;
+                    if (u != null) _followUnit(u);
+                  }),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: d.price,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                      labelText: 'Precio', prefixText: '\$ ', hintText: '3700'),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 4),
+              SizedBox(
+                width: 40,
+                child: IconButton(
+                  tooltip: 'Quitar presentación',
+                  onPressed: () => setState(() {
+                    _presentations.remove(d);
+                    _removed.add(d);
+                  }),
+                  icon: const Icon(Icons.close, size: 18, color: KekiColors.text2),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: 2,
-            child: TextField(
-              controller: d.store,
-              decoration: const InputDecoration(labelText: 'Dónde comprar'),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Quitar presentación',
-            onPressed: () => setState(() {
-              _presentations.remove(d);
-              _removed.add(d);
-            }),
-            icon: const Icon(Icons.close, size: 18, color: KekiColors.text2),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: d.store,
+                  decoration: const InputDecoration(
+                      labelText: 'Dónde comprar (opcional)', hintText: 'Insumos, D1…'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 4,
+                child: Row(
+                  children: [
+                    const Text('Valor unitario: ',
+                        style: TextStyle(color: KekiColors.text2)),
+                    Flexible(
+                      child: Text(valueText,
+                          style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: perUnit == null && built != null
+                                  ? KekiColors.amber
+                                  : KekiColors.blueDeep)),
+                    ),
+                  ],
+                ),
+              ),
+              if (several)
+                IconButton(
+                  tooltip: d.preferred ? 'Marca preferida' : 'Marcar como preferida',
+                  onPressed: () => setState(() {
+                    final was = d.preferred;
+                    for (final o in _presentations) {
+                      o.preferred = false;
+                    }
+                    d.preferred = !was;
+                  }),
+                  icon: Icon(d.preferred ? Icons.star : Icons.star_border,
+                      color: d.preferred ? KekiColors.amber : KekiColors.text2),
+                )
+              else
+                const SizedBox(width: 40),
+            ],
           ),
         ],
       ),
