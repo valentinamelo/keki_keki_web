@@ -10,6 +10,7 @@ import '../models/models.dart';
 import '../print/print_html.dart';
 import '../web/browser.dart';
 import '../widgets/common.dart';
+import 'whatsapp_dialog.dart';
 
 /// Abre el formulario de pedido (nuevo si [order] es `null`).
 Future<void> showOrderForm(BuildContext context, {Order? order}) =>
@@ -630,6 +631,11 @@ class _OrderDetail extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
+            OutlinedButton.icon(
+              onPressed: () => showWhatsappDialog(context, o),
+              icon: const Icon(Icons.chat_outlined, size: 18),
+              label: const Text('WhatsApp'),
+            ),
             OutlinedButton.icon(
               onPressed: () => printComanda(context, o),
               icon: const Icon(Icons.print_outlined, size: 18),

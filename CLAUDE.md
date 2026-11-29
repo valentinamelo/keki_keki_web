@@ -42,6 +42,9 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
 - Impresión (comandas, producción, recetas): HTML generado en
   `lib/print/print_html.dart` y abierto en pestaña nueva (`lib/web/`, con versión
   vacía `browser_stub.dart` para las pruebas).
+- WhatsApp: `lib/logic/whatsapp.dart` arma el texto y el enlace `wa.me` (celular
+  colombiano de 10 cifras → indicativo 57); `screens/whatsapp_dialog.dart` lo
+  muestra para editar y lo abre con `openUrl`. No envía nada solo: abre el chat.
 - Respaldo: exportar/importar JSON desde Ajustes (`exportData` / `importData`).
   `downloadBackup` (en `settings_screen.dart`) anota `lastBackup`
   (`ajustes.ultimoRespaldo`); Inicio avisa si pasan `kBackupReminderDays` (7) días.

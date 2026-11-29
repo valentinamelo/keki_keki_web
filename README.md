@@ -35,7 +35,7 @@ al cerrar): `flutter run -d chrome`.
 | Sección | Para qué |
 |---|---|
 | **Inicio** | Aviso si toca descargar un respaldo; ventas, gastos y utilidad del mes; lo que falta por cobrar; próximos pedidos (y atrasados); ingredientes por comprar; gastos por categoría. |
-| **Pedidos** | Crear, editar y seguir pedidos (cliente, canal, fecha y hora, domicilio, productos con personalización, abono). Filtros por estado y fecha, búsqueda, cobrar saldos, imprimir comanda. Estados: Pendiente → En preparación → Listo → Entregado (o Cancelado). |
+| **Pedidos** | Crear, editar y seguir pedidos (cliente, canal, fecha y hora, domicilio, productos con personalización, abono). Filtros por estado y fecha, búsqueda, cobrar saldos, imprimir comanda y escribirle al cliente por **WhatsApp** (confirmar el pedido, avisar que está listo o recordar el saldo, con el mensaje ya escrito). Estados: Pendiente → En preparación → Listo → Entregado (o Cancelado). |
 | **Producción** | Comandas del día elegido (hoy, mañana…) y los ingredientes que necesitan, comparados con el stock: qué falta comprar. Imprime todas las comandas o la lista de producción. |
 | **Productos** | Lo que se vende, con su receta y cuántas porciones usa. Calcula costo, margen y un precio sugerido (margen del 60 %). |
 | **Recetas** | Ingredientes, preparación y rendimiento. Escala por porciones (×½, ×2, ×3 o cualquier número) o por tamaño de molde redondo; muestra las cantidades como en la receta, en gramos o en la unidad del inventario; calcula costo total y por porción. Se puede imprimir. |
@@ -86,6 +86,7 @@ lib/
     theme.dart              Colores y tema de Keki Keki
   models/models.dart        Ingrediente, Movimiento, Receta, Producto, Pedido, Gasto
   logic/costing.dart        Escalar recetas, costos, márgenes e ingredientes necesarios
+  logic/whatsapp.dart       Mensajes para clientes y enlace wa.me
   data/
     storage.dart            Guardado en IndexedDB (Hive) o en memoria (pruebas)
     store.dart              Estado de la app y todas las operaciones (inventario, pedidos…)
@@ -97,10 +98,11 @@ lib/
 test/
   logic_test.dart           Unidades, escalado, costos, ingredientes necesarios
   store_test.dart           Inventario con pedidos y compras, consecutivos, respaldo
+  whatsapp_test.dart        Celulares y textos de los mensajes de WhatsApp
   app_test.dart             Recorrido por todas las secciones y formularios
 ```
 
-Pruebas: `flutter test` (16 pruebas). Análisis: `flutter analyze`.
+Pruebas: `flutter test` (20 pruebas). Análisis: `flutter analyze`.
 
 ## Limitaciones
 
