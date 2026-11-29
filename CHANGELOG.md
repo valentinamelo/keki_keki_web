@@ -1,5 +1,35 @@
 # Cambios
 
+## v1.2.0 — 2026-11-29
+
+**Nuevo**
+
+- **Sección «Ingredientes»** (antes «Inventario»): funciona como la hoja de
+  ingredientes de un Excel, porque las recetas apuntan al ingrediente y toman su
+  precio.
+- **Categorías de ingredientes**, con sugerencias o escritas a mano, para agrupar
+  y filtrar la lista. La búsqueda también encuentra por marca o lugar de compra.
+- **Marcas y presentaciones** de cada ingrediente: marca, contenido, precio y
+  dónde comprar. La marcada con ★ fija el costo en todas las recetas; si no hay
+  ninguna marcada, se usa la más barata.
+- **Compras por presentación:** se elige la presentación y cuántos paquetes, y se
+  llenan solos la cantidad y el valor. Si se pagó otro precio, la presentación se
+  actualiza.
+- **Recetas dentro de recetas:** el chantilly dentro de una torta o el pastel
+  esponja en una tres leches, en recetas completas o en gramos (con el nuevo campo
+  «Rinde en peso/volumen»). Su costo se suma, se escalan junto con la receta, salen
+  al imprimir y sus ingredientes se descuentan al preparar un pedido. Al tocar una
+  receta usada, se abre.
+- **Metros y centímetros** como unidades, para el papel film y el parafinado.
+
+**Datos**
+
+- El respaldo pasa a la versión 3 del formato. Los respaldos anteriores se
+  restauran sin problema: los ingredientes quedan sin categoría ni presentaciones
+  y siguen con el precio de su última compra.
+- Un respaldo de la v1.2.0 no debe restaurarse en una versión anterior del panel:
+  las recetas usadas dentro de otras aparecerían como ingredientes borrados.
+
 ## v1.1.0 — 2026-11-29
 
 **Nuevo**
