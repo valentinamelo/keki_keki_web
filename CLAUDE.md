@@ -59,6 +59,10 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
   sobre ingredientes) + `extraCost` + mano de obra (`Product.laborMinutes` ×
   `CostSettings.hourlyRate`). Los ajustes viven en `ajustes.valorHora` e
   `ajustes.indirectos`; en 0 dan el mismo costo que la v1.0.0.
+- Reportes: `lib/logic/reports.dart` (`salesReport`, puro) y
+  `screens/reports_screen.dart`. Cuenta pedidos entregados por `dueAt` en el
+  periodo; el costo es `store.costOfProduct` con precios de hoy. Un producto con
+  alguna venta sin costo queda entero sin costo (no se mezcla).
 - Pagos: `Order.payments` (JSON `pagos`, con fecha, valor y `medio`); `deposit`
   es la suma y se sigue guardando como `abono` para respaldos viejos. Un pedido
   sin `pagos` convierte su `abono` en un pago con medio `otro`. `paymentsBetween`

@@ -42,6 +42,7 @@ al cerrar): `flutter run -d chrome`.
 | **Recetas** | Ingredientes, preparación y rendimiento. Escala por porciones (×½, ×2, ×3 o cualquier número) o por tamaño de molde redondo; muestra las cantidades como en la receta, en gramos o en la unidad del inventario; calcula costo total y por porción. Se puede imprimir. Una receta puede **llevar otras recetas** (el chantilly dentro de una torta, el pastel esponja en una tres leches): en recetas completas o en gramos si la receta usada dice cuánto rinde. Su costo se suma y sus ingredientes se descuentan al preparar. Al tocar una receta usada se abre. |
 | **Ingredientes** | El catálogo de insumos, como la hoja de ingredientes de un Excel: cada uno con su **categoría** y sus **marcas y presentaciones** (marca, contenido, precio y dónde comprar). La presentación marcada con ★ fija el costo en todas las recetas; si no hay ★, se usa la más barata. También el inventario: stock, mínimo para avisar, valor en bodega, compras (eligiendo la presentación y cuántos paquetes), ajustes por conteo e historial. Filtro por categoría y búsqueda por nombre, marca o lugar de compra. |
 | **Gastos** | Gastos por mes y categoría; exportar a Excel (CSV). Una compra de ingrediente suma la cantidad al inventario y actualiza su precio. |
+| **Reportes** | Por mes o por año: ventas, costo de lo vendido, ganancia y margen, pedido promedio; **cada producto ordenado por la ganancia que deja** (unidades, ventas, costo, ganancia y margen, exportable a Excel); ventas por canal y por día de entrega. Cuenta los pedidos entregados y usa los costos de hoy. |
 | **Ajustes** | Nombre del negocio (sale en las comandas), costos (valor de tu hora de trabajo e indirectos), respaldo, datos de ejemplo y borrar todo. |
 
 ## Cómo se conectan las piezas
@@ -96,6 +97,7 @@ lib/
   models/models.dart        Ingrediente, Movimiento, Receta, Producto, Pedido, Gasto
   logic/costing.dart        Escalar recetas, costos, márgenes e ingredientes necesarios
   logic/whatsapp.dart       Mensajes para clientes y enlace wa.me
+  logic/reports.dart        Reporte de ventas: productos, canales y días
   data/
     storage.dart            Guardado en IndexedDB (Hive) o en memoria (pruebas)
     store.dart              Estado de la app y todas las operaciones (inventario, pedidos…)
@@ -108,10 +110,11 @@ test/
   logic_test.dart           Unidades, escalado, costos, ingredientes necesarios
   store_test.dart           Inventario con pedidos y compras, consecutivos, respaldo
   whatsapp_test.dart        Celulares y textos de los mensajes de WhatsApp
+  reports_test.dart         Reporte de ventas por producto, canal y día
   app_test.dart             Recorrido por todas las secciones y formularios
 ```
 
-Pruebas: `flutter test` (33 pruebas). Análisis: `flutter analyze`.
+Pruebas: `flutter test` (38 pruebas). Análisis: `flutter analyze`.
 
 ## Versiones
 

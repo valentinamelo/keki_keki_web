@@ -12,6 +12,7 @@ import 'orders_screen.dart';
 import 'production_screen.dart';
 import 'products_screen.dart';
 import 'recipes_screen.dart';
+import 'reports_screen.dart';
 import 'settings_screen.dart';
 
 /// Secciones del panel, en el orden del menú.
@@ -24,6 +25,7 @@ enum Section {
   recetas('Recetas', Icons.menu_book_outlined, Icons.menu_book),
   inventario('Ingredientes', Icons.inventory_2_outlined, Icons.inventory_2),
   gastos('Gastos', Icons.payments_outlined, Icons.payments),
+  reportes('Reportes', Icons.bar_chart_outlined, Icons.bar_chart),
   ajustes('Ajustes', Icons.settings_outlined, Icons.settings);
 
   const Section(this.label, this.icon, this.selectedIcon);
@@ -65,6 +67,7 @@ class _ShellState extends State<Shell> {
         Section.recetas => const RecipesScreen(),
         Section.inventario => const InventoryScreen(),
         Section.gastos => const ExpensesScreen(),
+        Section.reportes => const ReportsScreen(),
         Section.ajustes => const SettingsScreen(),
       };
 
