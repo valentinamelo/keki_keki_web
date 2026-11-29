@@ -10,9 +10,10 @@ import 'sample_data.dart';
 import 'storage.dart';
 
 /// Versión del formato del respaldo JSON. La 2 (panel v1.1.0) agrega pagos,
-/// lo descontado de cada pedido, minutos de trabajo y costos; los respaldos
-/// de la versión 1 se siguen pudiendo restaurar.
-const int kBackupVersion = 2;
+/// lo descontado de cada pedido, minutos de trabajo y costos; la 3 (v1.2.0)
+/// agrega categorías y presentaciones de ingredientes, y recetas dentro de
+/// recetas. Los respaldos de versiones anteriores se siguen pudiendo restaurar.
+const int kBackupVersion = 3;
 
 /// Cada cuántos días se recuerda descargar un respaldo.
 const int kBackupReminderDays = 7;
