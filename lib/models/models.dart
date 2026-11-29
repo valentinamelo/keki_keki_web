@@ -283,24 +283,41 @@ class StockMovement {
 // Recetas y productos
 // ---------------------------------------------------------------------------
 
-/// Ingrediente dentro de una receta, en la unidad en que se mide al cocinar
-/// (puede ser distinta a la del inventario: tazas vs. kilos).
+/// Línea de una receta: un ingrediente en la unidad en que se mide al
+/// cocinar (puede ser distinta a la del inventario: tazas vs. kilos), u otra
+/// receta usada dentro de esta (el chantilly dentro de una torta).
+///
+/// Para una receta, [unit] `unidad` significa «recetas completas» (1 pastel
+/// esponja); en peso o volumen (250 g de chantilly) hace falta que esa
+/// receta diga cuánto rinde ([Recipe.yieldQty]).
 class RecipeItem {
   const RecipeItem({
-    required this.ingredientId,
+    this.ingredientId = '',
+    this.recipeId,
     required this.qty,
     required this.unit,
   });
 
+  /// Ingrediente usado (vacío si la línea es una receta).
   final String ingredientId;
+
+  /// Receta usada dentro de esta, o `null` si la línea es un ingrediente.
+  final String? recipeId;
   final double qty;
   final Unit unit;
 
-  Map<String, dynamic> toMap() =>
-      {'ingredienteId': ingredientId, 'cantidad': qty, 'unidad': unit.name};
+  bool get isRecipe => recipeId != null;
+
+  Map<String, dynamic> toMap() => {
+        'ingredienteId': ingredientId,
+        if (recipeId != null) 'recetaId': recipeId,
+        'cantidad': qty,
+        'unidad': unit.name,
+      };
 
   factory RecipeItem.fromMap(Map<String, dynamic> m) => RecipeItem(
         ingredientId: m['ingredienteId'] as String? ?? '',
+        recipeId: m['recetaId'] as String?,
         qty: _d(m['cantidad']),
         unit: Unit.fromName(m['unidad']),
       );
@@ -313,6 +330,8 @@ class Recipe {
     required this.name,
     required this.portions,
     this.yieldNote = '',
+    this.yieldQty = 0,
+    this.yieldUnit = Unit.g,
     this.items = const [],
     this.steps = '',
     this.notes = '',
@@ -326,6 +345,11 @@ class Recipe {
 
   /// Detalle del rendimiento: «molde redondo de 20 cm».
   final String yieldNote;
+
+  /// Peso o volumen que rinde (250 g de chantilly), o 0 si no se sabe.
+  /// Permite usarla dentro de otras recetas en gramos o mililitros.
+  final double yieldQty;
+  final Unit yieldUnit;
   final List<RecipeItem> items;
   final String steps;
   final String notes;
@@ -334,6 +358,8 @@ class Recipe {
     String? name,
     int? portions,
     String? yieldNote,
+    double? yieldQty,
+    Unit? yieldUnit,
     List<RecipeItem>? items,
     String? steps,
     String? notes,
@@ -343,6 +369,8 @@ class Recipe {
         name: name ?? this.name,
         portions: portions ?? this.portions,
         yieldNote: yieldNote ?? this.yieldNote,
+        yieldQty: yieldQty ?? this.yieldQty,
+        yieldUnit: yieldUnit ?? this.yieldUnit,
         items: items ?? this.items,
         steps: steps ?? this.steps,
         notes: notes ?? this.notes,
@@ -353,6 +381,8 @@ class Recipe {
         'nombre': name,
         'porciones': portions,
         'rendimiento': yieldNote,
+        'rindeCantidad': yieldQty,
+        'rindeUnidad': yieldUnit.name,
         'ingredientes': [for (final i in items) i.toMap()],
         'preparacion': steps,
         'notas': notes,
@@ -363,6 +393,8 @@ class Recipe {
         name: m['nombre'] as String? ?? '',
         portions: _i(m['porciones'], 1).clamp(1, 100000),
         yieldNote: m['rendimiento'] as String? ?? '',
+        yieldQty: _d(m['rindeCantidad']),
+        yieldUnit: Unit.fromName(m['rindeUnidad']),
         items: [
           for (final i in (m['ingredientes'] as List? ?? const []))
             RecipeItem.fromMap(Map<String, dynamic>.from(i as Map)),

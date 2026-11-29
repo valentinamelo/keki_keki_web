@@ -39,7 +39,7 @@ al cerrar): `flutter run -d chrome`.
 | **Caja** | Lo que se cobró en un día (hoy, ayer u otro), separado por medio de pago (efectivo, Nequi, Daviplata, transferencia, tarjeta), el efectivo que debería haber, los gastos de ese día y lo cobrado en el mes. |
 | **Producción** | Comandas del día elegido (hoy, mañana…) y los ingredientes que necesitan, comparados con el stock: qué falta comprar. Imprime todas las comandas o la lista de producción. |
 | **Productos** | Lo que se vende, con su receta y cuántas porciones usa. Calcula costo (con minutos de trabajo por unidad), margen y un precio sugerido (margen del 60 %). |
-| **Recetas** | Ingredientes, preparación y rendimiento. Escala por porciones (×½, ×2, ×3 o cualquier número) o por tamaño de molde redondo; muestra las cantidades como en la receta, en gramos o en la unidad del inventario; calcula costo total y por porción. Se puede imprimir. |
+| **Recetas** | Ingredientes, preparación y rendimiento. Escala por porciones (×½, ×2, ×3 o cualquier número) o por tamaño de molde redondo; muestra las cantidades como en la receta, en gramos o en la unidad del inventario; calcula costo total y por porción. Se puede imprimir. Una receta puede **llevar otras recetas** (el chantilly dentro de una torta, el pastel esponja en una tres leches): en recetas completas o en gramos si la receta usada dice cuánto rinde. Su costo se suma y sus ingredientes se descuentan al preparar. Al tocar una receta usada se abre. |
 | **Ingredientes** | El catálogo de insumos, como la hoja de ingredientes de un Excel: cada uno con su **categoría** y sus **marcas y presentaciones** (marca, contenido, precio y dónde comprar). La presentación marcada con ★ fija el costo en todas las recetas; si no hay ★, se usa la más barata. También el inventario: stock, mínimo para avisar, valor en bodega, compras (eligiendo la presentación y cuántos paquetes), ajustes por conteo e historial. Filtro por categoría y búsqueda por nombre, marca o lugar de compra. |
 | **Gastos** | Gastos por mes y categoría; exportar a Excel (CSV). Una compra de ingrediente suma la cantidad al inventario y actualiza su precio. |
 | **Ajustes** | Nombre del negocio (sale en las comandas), costos (valor de tu hora de trabajo e indirectos), respaldo, datos de ejemplo y borrar todo. |
@@ -49,7 +49,8 @@ al cerrar): `flutter run -d chrome`.
 ```
 Ingrediente (categoría, marcas y presentaciones con precio, stock, gramos por taza)
    ↑ lo usa
-Receta (rinde N porciones; cada ingrediente en su unidad: tazas, g, cdta…)
+Receta (rinde N porciones y, si se quiere, un peso: 250 g; cada ingrediente
+        en su unidad: tazas, g, cdta… y también otras recetas: 250 g de chantilly)
    ↑ la usa
 Producto (precio; usa P porciones de la receta + costo extra de empaque)
    ↑ se vende en
@@ -110,7 +111,7 @@ test/
   app_test.dart             Recorrido por todas las secciones y formularios
 ```
 
-Pruebas: `flutter test` (27 pruebas). Análisis: `flutter analyze`.
+Pruebas: `flutter test` (33 pruebas). Análisis: `flutter analyze`.
 
 ## Versiones
 

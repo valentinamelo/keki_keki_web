@@ -48,6 +48,13 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
   el costo que usan recetas y productos: la presentación preferida, si no la más
   barata por unidad, y sin presentaciones `costPerUnit` (última compra). Usar
   siempre `unitCost` para calcular, no `costPerUnit`.
+- Recetas dentro de recetas: `RecipeItem.recipeId` (JSON `recetaId`; entonces
+  `ingredientId` va vacío). En `unidad` son recetas completas; en peso o volumen
+  se dividen por `Recipe.yieldQty`/`yieldUnit` (JSON `rindeCantidad`/`rindeUnidad`)
+  con `recipeBatches`. `scaleRecipe`/`recipeCost` reciben el mapa de recetas
+  (en el store: `store.scaled` y `store.costOf`) e `ingredientNeeds` expande las
+  recetas usadas. `recipeContains` evita ciclos en el editor y los cálculos
+  cortan si encuentran uno.
 - Costos: `productCostDetail` suma ingredientes + indirectos (`CostSettings.overheadRate`
   sobre ingredientes) + `extraCost` + mano de obra (`Product.laborMinutes` ×
   `CostSettings.hourlyRate`). Los ajustes viven en `ajustes.valorHora` e

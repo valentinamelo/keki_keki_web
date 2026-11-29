@@ -122,6 +122,95 @@ void main() {
     expect(ida.unitCost, 4200);
   });
 
+  group('recetas dentro de recetas', () {
+    const crema = Ingredient(id: 'c', name: 'Crema', unit: Unit.ml, costPerUnit: 20);
+    const azucar = Ingredient(id: 'a', name: 'Azúcar', unit: Unit.g, costPerUnit: 4);
+    final ings = {'c': crema, 'a': azucar, ...ingredients};
+    // Chantilly: 200 ml de crema + 50 g de azúcar = $4.200; rinde 250 g.
+    const chantilly = Recipe(id: 'ch', name: 'Chantilly', portions: 1,
+        yieldQty: 250, yieldUnit: Unit.g, items: [
+      RecipeItem(ingredientId: 'c', qty: 200, unit: Unit.ml),
+      RecipeItem(ingredientId: 'a', qty: 50, unit: Unit.g),
+    ]);
+    // Torta: la receta base (3.925) + 125 g de chantilly (media tanda).
+    final torta = Recipe(id: 't', name: 'Torta', portions: 12, items: [
+      ...recipe.items,
+      const RecipeItem(recipeId: 'ch', qty: 125, unit: Unit.g),
+    ]);
+    final recs = {'ch': chantilly, 't': torta};
+
+    test('el costo suma la parte de la receta usada', () {
+      final c = recipeCost(torta, ings, recs);
+      expect(c.complete, isTrue, reason: '${c.problems}');
+      expect(c.total, closeTo(3925 + 2100, 0.01));
+
+      final s = scaleRecipe(torta, 24, ings, recs).last;
+      expect(s.isRecipe, isTrue);
+      expect(s.name, 'Chantilly');
+      expect(s.qty, 250);
+      expect(s.batches, 1);
+      expect(s.cost, closeTo(4200, 0.01));
+      expect(s.qtyText, '250 g');
+    });
+
+    test('en recetas completas no hace falta el rendimiento', () {
+      final sinRinde = Recipe(id: 'ch', name: 'Chantilly', portions: 1, items: chantilly.items);
+      final enUnidades = torta.copyWith(items: [
+        const RecipeItem(recipeId: 'ch', qty: 2, unit: Unit.unidad),
+      ]);
+      final c = recipeCost(enUnidades, ings, {'ch': sinRinde});
+      expect(c.total, closeTo(8400, 0.01));
+      expect(scaleRecipe(enUnidades, 6, ings, {'ch': sinRinde}).single.qtyText, '1 receta');
+
+      // En gramos sin saber cuánto rinde: avisa y no suma.
+      final c2 = recipeCost(torta, ings, {'ch': sinRinde});
+      expect(c2.complete, isFalse);
+      expect(c2.problems.last, contains('escribe cuánto rinde'));
+      expect(c2.total, closeTo(3925, 0.01));
+    });
+
+    test('los ingredientes de la receta usada se descuentan', () {
+      const p = Product(id: 'p', name: 'Torta', price: 50000, recipeId: 't', portions: 12);
+      final o = Order(id: 'o', number: 1, client: 'X', createdAt: DateTime(2026),
+          dueAt: DateTime(2026), items: const [OrderItem(productId: 'p', name: 'T', qty: 2, unitPrice: 1)]);
+      final needs = ingredientNeeds([o], {'p': p}, recs, ings);
+      expect(needs['c'], closeTo(200, 1e-9), reason: '2 tortas × media tanda');
+      expect(needs['a'], closeTo(50, 1e-9));
+      expect(needs['e'], closeTo(6, 1e-9), reason: 'y los de la receta base');
+    });
+
+    test('una receta no puede quedar dentro de sí misma', () {
+      expect(recipeContains(torta, 'ch', recs), isTrue);
+      expect(recipeContains(chantilly, 't', recs), isFalse);
+      // Si por error se forma un ciclo, el cálculo no se queda pegado.
+      final ciclo = chantilly.copyWith(items: [
+        ...chantilly.items,
+        const RecipeItem(recipeId: 't', qty: 1, unit: Unit.unidad),
+      ]);
+      final rec2 = {'ch': ciclo, 't': torta};
+      expect(recipeContains(ciclo, 'ch', rec2), isTrue);
+      final c = recipeCost(torta, ings, rec2);
+      expect(c.complete, isFalse);
+      expect(c.problems.join(), contains('se usa a sí misma'));
+      const p = Product(id: 'p', name: 'Torta', price: 1, recipeId: 't', portions: 12);
+      final o = Order(id: 'o', number: 1, client: 'X', createdAt: DateTime(2026),
+          dueAt: DateTime(2026), items: const [OrderItem(productId: 'p', name: 'T', qty: 1, unitPrice: 1)]);
+      expect(ingredientNeeds([o], {'p': p}, rec2, ings), isNotEmpty);
+    });
+
+    test('las recetas viejas se leen igual', () {
+      final vieja = Recipe.fromMap({
+        'id': 'v', 'nombre': 'Vieja', 'porciones': 8,
+        'ingredientes': [{'ingredienteId': 'h', 'cantidad': 1, 'unidad': 'taza'}],
+      });
+      expect(vieja.yieldQty, 0);
+      expect(vieja.items.single.isRecipe, isFalse);
+      final ida = Recipe.fromMap(torta.toMap());
+      expect(ida.items.last.recipeId, 'ch');
+      expect(ida.items.first.toMap().containsKey('recetaId'), isFalse);
+    });
+  });
+
   test('el papel se lleva en metros', () {
     expect(convert(30, Unit.m, Unit.cm), 3000);
     expect(canConvert(Unit.m, Unit.g), isFalse);

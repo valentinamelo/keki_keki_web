@@ -72,9 +72,9 @@ String _comandaBody(Order o, AppStore store) {
     final portions = p.portions * i.qty;
     recipeLines.writeln('<tr><td colspan="2"><b>${_esc(r.name)}</b> · '
         '${number(portions)} porciones (${_esc(i.name)})</td></tr>');
-    for (final s in scaleRecipe(r, portions, store.ingredients)) {
+    for (final s in store.scaled(r, portions)) {
       recipeLines.writeln('<tr><td>${_esc(s.name)}</td>'
-          '<td class="num">${_esc(friendlyQty(s.qty, s.unit))}</td></tr>');
+          '<td class="num">${_esc(s.qtyText)}</td></tr>');
     }
   }
   if (recipeLines.isNotEmpty) {
@@ -145,13 +145,16 @@ String recipeHtml(Recipe r, double portions, AppStore store) {
         '${portions != r.portions ? ' (receta original: ${r.portions})' : ''}'
         '${r.yieldNote.isNotEmpty ? ' · ${_esc(r.yieldNote)}' : ''}</div>')
     ..writeln('<h2>Ingredientes</h2><table>');
-  for (final s in scaleRecipe(r, portions, store.ingredients)) {
+  final subs = <Recipe>[];
+  for (final s in store.scaled(r, portions)) {
     final grams = s.ingredient?.convertQty(s.qty, s.unit, Unit.g);
     final extra = s.unit.dimension == Dimension.volumen && grams != null
         ? ' <span class="muted">(${_esc(friendlyQty(grams, Unit.g))})</span>'
         : '';
-    b.writeln('<tr><td>${_esc(s.name)}</td>'
-        '<td class="num">${_esc(friendlyQty(s.qty, s.unit))}$extra</td></tr>');
+    final sub = s.recipe;
+    if (sub != null && !subs.contains(sub)) subs.add(sub);
+    b.writeln('<tr><td>${_esc(s.name)}${sub != null ? ' <span class="muted">(receta, abajo)</span>' : ''}</td>'
+        '<td class="num">${_esc(s.qtyText)}$extra</td></tr>');
   }
   b.writeln('</table>');
   if (r.steps.isNotEmpty) {
@@ -159,6 +162,19 @@ String recipeHtml(Recipe r, double portions, AppStore store) {
   }
   if (r.notes.isNotEmpty) {
     b.writeln('<h2>Notas</h2><pre>${_esc(r.notes)}</pre>');
+  }
+  // Las recetas usadas dentro, con las cantidades que hacen falta.
+  for (final sub in subs) {
+    final s = store.scaled(r, portions).firstWhere((x) => x.recipe == sub);
+    final batches = s.batches;
+    if (batches == null) continue;
+    b.writeln('<h2>${_esc(sub.name)} <span class="muted">'
+        '(${number(batches)} ${batches == 1 ? 'tanda' : 'tandas'})</span></h2><table>');
+    for (final x in store.scaled(sub, sub.portions * batches)) {
+      b.writeln('<tr><td>${_esc(x.name)}</td><td class="num">${_esc(x.qtyText)}</td></tr>');
+    }
+    b.writeln('</table>');
+    if (sub.steps.isNotEmpty) b.writeln('<pre>${_esc(sub.steps)}</pre>');
   }
   return _page(r.name, b.toString());
 }
