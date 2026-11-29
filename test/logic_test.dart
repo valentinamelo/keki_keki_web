@@ -93,6 +93,45 @@ void main() {
     expect(productCostDetail(sinReceta, {'r': recipe}, ingredients, ajustes), isNull);
   });
 
+  test('el costo sale de la marca preferida o de la más barata', () {
+    const nar = Presentation(id: 'n', brand: 'Nariño', qty: 2500, unit: Unit.g, price: 8800);
+    const haz = Presentation(id: 'h', brand: 'Haz de Oros', qty: 1, unit: Unit.kg, price: 4200);
+    const sinPres = Ingredient(id: 'x', name: 'Harina', unit: Unit.kg, costPerUnit: 5000);
+    expect(sinPres.unitCost, 5000, reason: 'sin presentaciones: última compra');
+
+    final dos = sinPres.copyWith(presentations: [haz, nar]);
+    expect(dos.costPresentation!.id, 'n', reason: 'la más barata: 3.520/kg');
+    expect(dos.unitCost, closeTo(3520, 0.01));
+
+    final pref = sinPres.copyWith(presentations: [nar, haz.copyWith(preferred: true)]);
+    expect(pref.costPresentation!.id, 'h');
+    expect(pref.unitCost, 4200);
+
+    // Una presentación en tazas sin gramos por taza no sirve para el costo.
+    const tazas = Presentation(id: 't', qty: 4, unit: Unit.taza, price: 100, preferred: true);
+    final raro = sinPres.copyWith(presentations: [tazas, nar]);
+    expect(raro.costPresentation!.id, 'n');
+
+    // Respaldos viejos: sin categoría ni presentaciones.
+    final viejo = Ingredient.fromMap({'id': 'v', 'nombre': 'Sal', 'unidad': 'g', 'costoUnidad': 2.5});
+    expect(viejo.category, '');
+    expect(viejo.presentations, isEmpty);
+    expect(viejo.unitCost, 2.5);
+    final ida = Ingredient.fromMap(pref.toMap());
+    expect(ida.presentations.map((p) => p.brand), ['Nariño', 'Haz de Oros']);
+    expect(ida.unitCost, 4200);
+  });
+
+  test('el papel se lleva en metros', () {
+    expect(convert(30, Unit.m, Unit.cm), 3000);
+    expect(canConvert(Unit.m, Unit.g), isFalse);
+    const papel = Ingredient(id: 'p', name: 'Papel film', unit: Unit.m, presentations: [
+      Presentation(id: 'r', brand: 'Darnel', qty: 30, unit: Unit.m, price: 4300),
+    ]);
+    expect(papel.unitCost, closeTo(143.33, 0.01));
+    expect(papel.toStockUnit(50, Unit.cm), 0.5);
+  });
+
   test('avisa cuando no se puede convertir un ingrediente', () {
     const sinDensidad = Ingredient(id: 'a', name: 'Azúcar', unit: Unit.kg, costPerUnit: 4500);
     const r = Recipe(id: 'x', name: 'X', portions: 1, items: [

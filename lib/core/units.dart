@@ -3,7 +3,7 @@
 import 'format.dart';
 
 /// Tipo de magnitud: solo se convierte entre unidades del mismo tipo.
-enum Dimension { masa, volumen, unidades }
+enum Dimension { masa, volumen, unidades, longitud }
 
 /// Unidades que se usan en recetas, inventario y compras. [factor] es cuántas
 /// unidades base (g, ml o unidad) hay en una de esta unidad.
@@ -17,7 +17,10 @@ enum Unit {
   taza('taza', 'tazas', Dimension.volumen, 240),
   cda('cda', 'cucharadas', Dimension.volumen, 15),
   cdta('cdta', 'cucharaditas', Dimension.volumen, 5),
-  unidad('und', 'unidades', Dimension.unidades, 1);
+  unidad('und', 'unidades', Dimension.unidades, 1),
+  // Para rollos de papel film o parafinado.
+  m('m', 'metros', Dimension.longitud, 1),
+  cm('cm', 'centímetros', Dimension.longitud, 0.01);
 
   const Unit(this.symbol, this.plural, this.dimension, this.factor);
 

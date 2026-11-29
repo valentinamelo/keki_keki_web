@@ -11,7 +11,10 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
 
   Map<String, dynamic> ing(String id, String name, String unit, double stock,
           double min, double cost,
-          {double cup = 0, String supplier = ''}) =>
+          {double cup = 0,
+          String supplier = '',
+          String cat = '',
+          List<Map<String, dynamic>> pres = const []}) =>
       {
         'id': id,
         'nombre': name,
@@ -21,6 +24,20 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
         'costoUnidad': cost,
         'proveedor': supplier,
         'gramosPorTaza': cup,
+        'categoria': cat,
+        'presentaciones': pres,
+      };
+
+  Map<String, dynamic> pres(String id, String brand, double qty, String unit, int price,
+          {String store = '', bool preferred = false}) =>
+      {
+        'id': id,
+        'marca': brand,
+        'cantidad': qty,
+        'unidad': unit,
+        'precio': price,
+        'dondeComprar': store,
+        'preferida': preferred,
       };
 
   Map<String, dynamic> item(String id, double qty, String unit) =>
@@ -128,20 +145,29 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
       'indirectos': 0.1,
     },
     'ingredientes': [
-      ing('i-harina', 'Harina de trigo', 'kg', 8, 3, 4000, cup: 125, supplier: 'Mayorista'),
-      ing('i-azucar', 'Azúcar', 'kg', 6, 3, 4500, cup: 200, supplier: 'Mayorista'),
-      ing('i-cacao', 'Cacao en polvo', 'g', 600, 250, 40, cup: 85),
-      ing('i-polvo', 'Polvo de hornear', 'g', 400, 100, 30, cup: 230),
-      ing('i-huevos', 'Huevos', 'unidad', 45, 30, 600, supplier: 'Granja'),
-      ing('i-leche', 'Leche', 'l', 6, 4, 4500),
-      ing('i-aceite', 'Aceite vegetal', 'l', 3, 1, 9000),
-      ing('i-mantequilla', 'Mantequilla', 'g', 1500, 500, 32, cup: 227),
-      ing('i-vainilla', 'Esencia de vainilla', 'ml', 250, 100, 60),
-      ing('i-condensada', 'Leche condensada', 'g', 1200, 800, 18, cup: 300),
-      ing('i-crema', 'Crema de leche', 'ml', 900, 500, 16),
-      ing('i-chips', 'Chips de chocolate', 'g', 300, 400, 45, cup: 170),
-      ing('i-caja', 'Caja para torta', 'unidad', 12, 10, 2500),
-      ing('i-base', 'Base de cartón', 'unidad', 15, 10, 1200),
+      ing('i-harina', 'Harina de trigo', 'kg', 8, 3, 4000,
+          cup: 125, supplier: 'Mayorista', cat: 'Harinas y almidones', pres: [
+        pres('pr-harina-1', 'Nariño', 2500, 'g', 8800, store: 'Insumos', preferred: true),
+        pres('pr-harina-2', 'Haz de Oros', 1000, 'g', 4200, store: 'D1'),
+      ]),
+      ing('i-azucar', 'Azúcar', 'kg', 6, 3, 4500,
+          cup: 200, supplier: 'Mayorista', cat: 'Azúcares y endulzantes'),
+      ing('i-cacao', 'Cacao en polvo', 'g', 600, 250, 40, cup: 85, cat: 'Chocolates y cocoa'),
+      ing('i-polvo', 'Polvo de hornear', 'g', 400, 100, 30,
+          cup: 230, cat: 'Leudantes y otros polvos'),
+      ing('i-huevos', 'Huevos', 'unidad', 45, 30, 600, supplier: 'Granja', cat: 'Huevos', pres: [
+        pres('pr-huevos-1', 'Santa Anita', 30, 'unidad', 18000, store: 'Barrio'),
+      ]),
+      ing('i-leche', 'Leche', 'l', 6, 4, 4500, cat: 'Lácteos'),
+      ing('i-aceite', 'Aceite vegetal', 'l', 3, 1, 9000, cat: 'Grasas y aceites'),
+      ing('i-mantequilla', 'Mantequilla', 'g', 1500, 500, 32, cup: 227, cat: 'Grasas y aceites'),
+      ing('i-vainilla', 'Esencia de vainilla', 'ml', 250, 100, 60,
+          cat: 'Esencias, licores y colorantes'),
+      ing('i-condensada', 'Leche condensada', 'g', 1200, 800, 18, cup: 300, cat: 'Lácteos'),
+      ing('i-crema', 'Crema de leche', 'ml', 900, 500, 16, cat: 'Lácteos'),
+      ing('i-chips', 'Chips de chocolate', 'g', 300, 400, 45, cup: 170, cat: 'Chocolates y cocoa'),
+      ing('i-caja', 'Caja para torta', 'unidad', 12, 10, 2500, cat: 'Empaques'),
+      ing('i-base', 'Base de cartón', 'unidad', 15, 10, 1200, cat: 'Empaques'),
     ],
     'movimientos': [],
     'recetas': [

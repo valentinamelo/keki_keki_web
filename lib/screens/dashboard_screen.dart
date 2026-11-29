@@ -187,7 +187,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 title: 'Por comprar',
                 trailing: TextButton(
                   onPressed: () => ShellNav.goTo(context, Section.inventario),
-                  child: const Text('Inventario'),
+                  child: const Text('Ingredientes'),
                 ),
                 child: store.lowStock.isEmpty
                     ? const Text('Todo el inventario está sobre el mínimo.',

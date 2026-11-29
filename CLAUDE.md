@@ -42,6 +42,12 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
 - Impresión (comandas, producción, recetas): HTML generado en
   `lib/print/print_html.dart` y abierto en pestaña nueva (`lib/web/`, con versión
   vacía `browser_stub.dart` para las pruebas).
+- Ingredientes (sección «Ingredientes», `inventory_screen.dart`, enum
+  `Section.inventario`): `category` y `presentations` (`Presentation`: marca,
+  cantidad, unidad, precio, dónde comprar, `preferred`). `Ingredient.unitCost` es
+  el costo que usan recetas y productos: la presentación preferida, si no la más
+  barata por unidad, y sin presentaciones `costPerUnit` (última compra). Usar
+  siempre `unitCost` para calcular, no `costPerUnit`.
 - Costos: `productCostDetail` suma ingredientes + indirectos (`CostSettings.overheadRate`
   sobre ingredientes) + `extraCost` + mano de obra (`Product.laborMinutes` ×
   `CostSettings.hourlyRate`). Los ajustes viven en `ajustes.valorHora` e
