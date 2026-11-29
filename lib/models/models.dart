@@ -252,6 +252,7 @@ class Product {
     this.recipeId,
     this.portions = 1,
     this.extraCost = 0,
+    this.laborMinutes = 0,
     this.active = true,
   });
 
@@ -264,6 +265,9 @@ class Product {
 
   /// Costos que no están en la receta: caja, base, topper…
   final int extraCost;
+
+  /// Minutos de trabajo por unidad (hornear, rellenar, decorar, empacar).
+  final double laborMinutes;
   final bool active;
 
   Product copyWith({
@@ -274,6 +278,7 @@ class Product {
     bool clearRecipe = false,
     double? portions,
     int? extraCost,
+    double? laborMinutes,
     bool? active,
   }) =>
       Product(
@@ -284,6 +289,7 @@ class Product {
         recipeId: clearRecipe ? null : recipeId ?? this.recipeId,
         portions: portions ?? this.portions,
         extraCost: extraCost ?? this.extraCost,
+        laborMinutes: laborMinutes ?? this.laborMinutes,
         active: active ?? this.active,
       );
 
@@ -295,6 +301,7 @@ class Product {
         'recetaId': recipeId,
         'porciones': portions,
         'costoExtra': extraCost,
+        'minutosTrabajo': laborMinutes,
         'activo': active,
       };
 
@@ -306,6 +313,7 @@ class Product {
         recipeId: m['recetaId'] as String?,
         portions: _d(m['porciones'], 1),
         extraCost: _i(m['costoExtra']),
+        laborMinutes: _d(m['minutosTrabajo']),
         active: m['activo'] as bool? ?? true,
       );
 }

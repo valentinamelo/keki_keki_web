@@ -42,6 +42,10 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
 - Impresión (comandas, producción, recetas): HTML generado en
   `lib/print/print_html.dart` y abierto en pestaña nueva (`lib/web/`, con versión
   vacía `browser_stub.dart` para las pruebas).
+- Costos: `productCostDetail` suma ingredientes + indirectos (`CostSettings.overheadRate`
+  sobre ingredientes) + `extraCost` + mano de obra (`Product.laborMinutes` ×
+  `CostSettings.hourlyRate`). Los ajustes viven en `ajustes.valorHora` e
+  `ajustes.indirectos`; en 0 dan el mismo costo que la v1.0.0.
 - Pagos: `Order.payments` (JSON `pagos`, con fecha, valor y `medio`); `deposit`
   es la suma y se sigue guardando como `abono` para respaldos viejos. Un pedido
   sin `pagos` convierte su `abono` en un pago con medio `otro`. `paymentsBetween`
