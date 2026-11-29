@@ -22,6 +22,90 @@ DateTime? _date(Object? v) => v is String ? DateTime.tryParse(v) : null;
 // Inventario
 // ---------------------------------------------------------------------------
 
+/// Categorías sugeridas para los ingredientes (se puede escribir otra).
+const List<String> kIngredientCategories = [
+  'Harinas y almidones',
+  'Azúcares y endulzantes',
+  'Lácteos',
+  'Huevos',
+  'Grasas y aceites',
+  'Chocolates y cocoa',
+  'Frutas y frutos secos',
+  'Esencias, licores y colorantes',
+  'Leudantes y otros polvos',
+  'Galletas y bases',
+  'Decoración',
+  'Empaques',
+  'Papelería de cocina',
+  'Otros',
+];
+
+/// Una marca y presentación en que se consigue un ingrediente: «Harina
+/// Nariño, bolsa de 2.500 g a $8.800, en Insumos».
+class Presentation {
+  const Presentation({
+    required this.id,
+    this.brand = '',
+    required this.qty,
+    required this.unit,
+    required this.price,
+    this.store = '',
+    this.preferred = false,
+  });
+
+  final String id;
+  final String brand;
+
+  /// Contenido del paquete, en [unit] (2500 g, 30 und, 5,4 l…).
+  final double qty;
+  final Unit unit;
+  final int price;
+
+  /// Dónde se compra (Jumbo, D1, Insumos…).
+  final String store;
+
+  /// La que se compra normalmente: su precio fija el costo del ingrediente.
+  final bool preferred;
+
+  Presentation copyWith({
+    String? brand,
+    double? qty,
+    Unit? unit,
+    int? price,
+    String? store,
+    bool? preferred,
+  }) =>
+      Presentation(
+        id: id,
+        brand: brand ?? this.brand,
+        qty: qty ?? this.qty,
+        unit: unit ?? this.unit,
+        price: price ?? this.price,
+        store: store ?? this.store,
+        preferred: preferred ?? this.preferred,
+      );
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'marca': brand,
+        'cantidad': qty,
+        'unidad': unit.name,
+        'precio': price,
+        'dondeComprar': store,
+        'preferida': preferred,
+      };
+
+  factory Presentation.fromMap(Map<String, dynamic> m) => Presentation(
+        id: m['id'] as String? ?? newId(),
+        brand: m['marca'] as String? ?? '',
+        qty: _d(m['cantidad']),
+        unit: Unit.fromName(m['unidad']),
+        price: _i(m['precio']),
+        store: m['dondeComprar'] as String? ?? '',
+        preferred: m['preferida'] as bool? ?? false,
+      );
+}
+
 /// Insumo de cocina (harina, huevos, cajas…). El stock y el costo se llevan
 /// en [unit]: si la harina se lleva en kg, [stock] son kilos y [costPerUnit]
 /// es el precio de un kilo.
@@ -35,6 +119,8 @@ class Ingredient {
     this.costPerUnit = 0,
     this.supplier = '',
     this.gramsPerCup = 0,
+    this.category = '',
+    this.presentations = const [],
   });
 
   final String id;
@@ -62,10 +148,45 @@ class Ingredient {
   final double costPerUnit;
   final String supplier;
 
+  /// «Lácteos», «Empaques»… (ver [kIngredientCategories]).
+  final String category;
+
+  /// Marcas y presentaciones en que se consigue, con su precio.
+  final List<Presentation> presentations;
+
   bool get low => stock <= minStock;
 
+  /// Precio de una [unit] según la presentación [p], o `null` si sus
+  /// unidades no se pueden convertir (falta gramos por taza).
+  double? priceFrom(Presentation p) {
+    final q = toStockUnit(p.qty, p.unit);
+    return q == null || q <= 0 ? null : p.price / q;
+  }
+
+  /// Presentación que fija el costo: la preferida o, si no hay, la más
+  /// barata por unidad. `null` si no tiene presentaciones con precio.
+  Presentation? get costPresentation {
+    final priced = [
+      for (final p in presentations)
+        if (p.price > 0 && priceFrom(p) != null) p,
+    ];
+    if (priced.isEmpty) return null;
+    for (final p in priced) {
+      if (p.preferred) return p;
+    }
+    priced.sort((a, b) => priceFrom(a)!.compareTo(priceFrom(b)!));
+    return priced.first;
+  }
+
+  /// Costo de una [unit] que usan recetas y productos: el de
+  /// [costPresentation] o, sin presentaciones, el de la última compra.
+  double get unitCost {
+    final p = costPresentation;
+    return p == null ? costPerUnit : priceFrom(p)!;
+  }
+
   /// Valor del stock actual.
-  double get stockValue => stock < 0 ? 0 : stock * costPerUnit;
+  double get stockValue => stock < 0 ? 0 : stock * unitCost;
 
   Ingredient copyWith({
     String? name,
@@ -75,6 +196,8 @@ class Ingredient {
     double? costPerUnit,
     String? supplier,
     double? gramsPerCup,
+    String? category,
+    List<Presentation>? presentations,
   }) =>
       Ingredient(
         id: id,
@@ -85,6 +208,8 @@ class Ingredient {
         costPerUnit: costPerUnit ?? this.costPerUnit,
         supplier: supplier ?? this.supplier,
         gramsPerCup: gramsPerCup ?? this.gramsPerCup,
+        category: category ?? this.category,
+        presentations: presentations ?? this.presentations,
       );
 
   Map<String, dynamic> toMap() => {
@@ -96,6 +221,8 @@ class Ingredient {
         'costoUnidad': costPerUnit,
         'proveedor': supplier,
         'gramosPorTaza': gramsPerCup,
+        'categoria': category,
+        'presentaciones': [for (final p in presentations) p.toMap()],
       };
 
   factory Ingredient.fromMap(Map<String, dynamic> m) => Ingredient(
@@ -107,6 +234,11 @@ class Ingredient {
         costPerUnit: _d(m['costoUnidad']),
         supplier: m['proveedor'] as String? ?? '',
         gramsPerCup: _d(m['gramosPorTaza']),
+        category: m['categoria'] as String? ?? '',
+        presentations: [
+          for (final p in (m['presentaciones'] as List? ?? const []))
+            Presentation.fromMap(Map<String, dynamic>.from(p as Map)),
+        ],
       );
 }
 

@@ -26,7 +26,7 @@ class ScaledItem {
   /// Costo de esta cantidad, o `null` si no se puede calcular.
   double? get cost {
     final q = inStockUnit;
-    return q == null ? null : q * ingredient!.costPerUnit;
+    return q == null ? null : q * ingredient!.unitCost;
   }
 }
 
@@ -74,7 +74,7 @@ RecipeCost recipeCost(Recipe recipe, Map<String, Ingredient> ingredients) {
       problems.add('${ing.name}: la receta usa ${s.unit.plural} y el '
           'inventario ${ing.unit.plural}. Agrega sus gramos por taza.');
     } else {
-      if (ing.costPerUnit <= 0) problems.add('${ing.name} no tiene precio');
+      if (ing.unitCost <= 0) problems.add('${ing.name} no tiene precio');
       total += s.cost ?? 0;
     }
   }

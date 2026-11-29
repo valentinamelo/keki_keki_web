@@ -22,7 +22,7 @@ enum Section {
   produccion('Producción', Icons.soup_kitchen_outlined, Icons.soup_kitchen),
   productos('Productos', Icons.cake_outlined, Icons.cake),
   recetas('Recetas', Icons.menu_book_outlined, Icons.menu_book),
-  inventario('Inventario', Icons.inventory_2_outlined, Icons.inventory_2),
+  inventario('Ingredientes', Icons.inventory_2_outlined, Icons.inventory_2),
   gastos('Gastos', Icons.payments_outlined, Icons.payments),
   ajustes('Ajustes', Icons.settings_outlined, Icons.settings);
 
