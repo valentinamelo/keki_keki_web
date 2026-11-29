@@ -10,5 +10,14 @@ Future<String?> pickTextFile({String accept = '.json'}) async => null;
 /// Devuelve `false` si el navegador bloqueó la pestaña.
 bool printHtml(String html) => false;
 
+/// Abre [url] en una pestaña nueva. Devuelve `false` si se bloqueó.
+bool openUrl(String url) {
+  lastOpenedUrl = url;
+  return true;
+}
+
+/// Último enlace abierto con [openUrl] (para revisarlo en las pruebas).
+String? lastOpenedUrl;
+
 /// Pide al navegador almacenamiento persistente.
 void requestPersistentStorage() {}

@@ -6,6 +6,7 @@ import 'package:keki_admin_web/data/storage.dart';
 import 'package:keki_admin_web/data/store.dart';
 import 'package:keki_admin_web/main.dart';
 import 'package:keki_admin_web/models/models.dart';
+import 'package:keki_admin_web/web/browser.dart';
 
 void main() {
   testWidgets('todas las secciones se abren y un pedido avanza', (tester) async {
@@ -70,6 +71,16 @@ void main() {
       store.orders.values.firstWhere((o) => o.client == 'María Fernanda').status,
       OrderStatus.listo,
     );
+
+    // WhatsApp: como ya está listo, propone avisarle al cliente.
+    await tester.tap(find.widgetWithText(OutlinedButton, 'WhatsApp'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('ya está listo'), findsOneWidget);
+    await tester.tap(find.text('Abrir WhatsApp'));
+    await tester.pumpAndSettle();
+    expect(lastOpenedUrl, startsWith('https://wa.me/573115550101?text='));
+
     await tester.tap(find.byTooltip('Cerrar'));
     await tester.pumpAndSettle();
 
