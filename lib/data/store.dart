@@ -293,14 +293,38 @@ class AppStore extends ChangeNotifier {
     return o;
   }
 
-  /// Registra un pago (abono) de [amount].
-  Future<Order> addPayment(Order order, int amount) async {
-    final o = order.copyWith(deposit: order.deposit + amount);
+  /// Registra un pago de [amount] con su [method]; [date] es ahora si no
+  /// se indica (sirve para anotar un pago que llegó otro día).
+  Future<Order> addPayment(Order order, int amount,
+      {PaymentMethod method = PaymentMethod.efectivo, DateTime? date}) async {
+    final payment = Payment(
+        id: newId(), date: date ?? DateTime.now(), amount: amount, method: method);
+    final o = order.copyWith(
+        payments: [...order.payments, payment]..sort((a, b) => a.date.compareTo(b.date)));
     orders[o.id] = o;
     await _storage.put('pedidos', o.id, o.toMap());
     notifyListeners();
     return o;
   }
+
+  /// Borra un pago anotado por error.
+  Future<Order> deletePayment(Order order, String paymentId) async {
+    final o = order.copyWith(
+        payments: order.payments.where((p) => p.id != paymentId).toList());
+    orders[o.id] = o;
+    await _storage.put('pedidos', o.id, o.toMap());
+    notifyListeners();
+    return o;
+  }
+
+  /// Pagos recibidos entre [from] (incluido) y [to] (excluido), del más
+  /// antiguo al más reciente. Incluye los de pedidos cancelados: ese dinero
+  /// entró; si se devolvió, se borra el pago.
+  List<(Order, Payment)> paymentsBetween(DateTime from, DateTime to) => [
+        for (final o in orders.values)
+          for (final p in o.payments)
+            if (!p.date.isBefore(from) && p.date.isBefore(to)) (o, p),
+      ]..sort((a, b) => a.$2.date.compareTo(b.$2.date));
 
   /// Descuenta los ingredientes de [order] según las recetas de hoy y
   /// devuelve lo descontado, para guardarlo en el pedido.

@@ -45,21 +45,35 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
       String address = '',
       String phone = '',
       String channel = 'whatsapp',
+      String method = 'nequi',
+      int? paidDay,
       String notes = ''}) {
     n++;
+    final created = day(dayOffset < 0 ? dayOffset - 3 : -2, 9);
+    final due = day(dayOffset, hour);
+    // Los entregados pagaron al entregar; los demás, al hacer el pedido.
+    final paidAt = paidDay != null
+        ? day(paidDay, 11)
+        : status == 'entregado'
+            ? due
+            : created;
     return {
       'id': 'pedido-$n',
       'numero': n,
       'cliente': client,
       'telefono': phone,
       'canal': channel,
-      'creado': day(dayOffset < 0 ? dayOffset - 3 : -2, 9).toIso8601String(),
-      'entrega': day(dayOffset, hour).toIso8601String(),
+      'creado': created.toIso8601String(),
+      'entrega': due.toIso8601String(),
       'domicilio': delivery,
       'direccion': address,
       'valorDomicilio': delivery ? 6000 : 0,
       'items': items,
       'abono': deposit,
+      'pagos': [
+        if (deposit > 0)
+          {'id': 'pago-$n', 'fecha': paidAt.toIso8601String(), 'valor': deposit, 'medio': method},
+      ],
       'estado': status,
       // Los pedidos de ejemplo ya preparados no vuelven a descontar stock.
       'stockAplicado': status != 'pendiente' && status != 'cancelado',
@@ -86,15 +100,15 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
     order('Laura Gómez', -9, 15, [line('p-choc-20', 'Torta de chocolate 18-20 pers.', 1, 58000)],
         status: 'entregado', deposit: 58000, phone: '300 123 4567'),
     order('Andrés Ruiz', -6, 11, [line('p-cup-6', 'Cupcakes de vainilla x6', 2, 21000)],
-        status: 'entregado', deposit: 42000, channel: 'instagram'),
+        status: 'entregado', deposit: 42000, channel: 'instagram', method: 'efectivo'),
     order('Café La Esquina', -3, 8, [line('p-gall-12', 'Galletas con chips x12', 3, 20000)],
-        status: 'entregado', deposit: 60000, delivery: true, address: 'Cra 15 # 82-30', channel: 'telefono'),
+        status: 'entregado', deposit: 60000, delivery: true, address: 'Cra 15 # 82-30', channel: 'telefono', method: 'transferencia'),
     order('María Fernanda', 0, 16, [
       line('p-choc-12', 'Torta de chocolate 10-12 pers.', 1, 37000, 'Mensaje: «Feliz cumpleaños, mamá»'),
       line('p-cup-6', 'Cupcakes de vainilla x6', 1, 21000),
-    ], status: 'enPreparacion', deposit: 29000, phone: '311 555 0101', notes: 'Recoge a las 4 p. m.'),
+    ], status: 'enPreparacion', deposit: 29000, phone: '311 555 0101', paidDay: 0, method: 'efectivo', notes: 'Recoge a las 4 p. m.'),
     order('Juan Pablo', 1, 10, [line('p-tres-12', 'Torta tres leches 10-12 pers.', 1, 37000)],
-        deposit: 18500, delivery: true, address: 'Calle 45 # 12-08 apto 302', phone: '315 222 3344'),
+        deposit: 18500, delivery: true, address: 'Calle 45 # 12-08 apto 302', phone: '315 222 3344', paidDay: 0),
     order('Sofía Martínez', 1, 15, [line('p-vain-12', 'Torta de vainilla 10-12 pers.', 1, 35000, 'Decoración en azul pastel, baby shower')],
         deposit: 17500, channel: 'instagram'),
     order('Oficina Andina', 3, 9, [
