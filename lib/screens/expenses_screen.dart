@@ -228,9 +228,27 @@ class _ExpenseFormState extends State<_ExpenseForm> {
       text: _e != null && _e.isPurchase ? number(_e.qty, decimals: 3) : '');
   late Unit _unit = _e?.isPurchase == true ? _e!.unit : _p?.unit ?? Unit.kg;
 
+  /// Presentación comprada (opcional) y cuántos paquetes.
+  String? _presentationId;
+  final _packs = TextEditingController(text: '1');
+
+  Presentation? _presentationOf(Ingredient? ing) =>
+      ing?.presentations.where((p) => p.id == _presentationId).firstOrNull;
+
+  /// Llena cantidad, unidad, valor y proveedor con la presentación elegida.
+  void _fillFromPresentation(Ingredient ing) {
+    final p = _presentationOf(ing);
+    if (p == null) return;
+    final n = parseNumber(_packs.text) ?? 1;
+    _unit = p.unit;
+    _qty.text = number(p.qty * n, decimals: 3);
+    _amount.text = '${(p.price * n).round()}';
+    if (_supplier.text.trim().isEmpty) _supplier.text = p.store;
+  }
+
   @override
   void dispose() {
-    for (final c in [_description, _amount, _supplier, _qty]) {
+    for (final c in [_description, _amount, _supplier, _qty, _packs]) {
       c.dispose();
     }
     super.dispose();
@@ -249,6 +267,18 @@ class _ExpenseFormState extends State<_ExpenseForm> {
       if (ing.toStockUnit(qty, _unit) == null) {
         showSnack(context, 'No se pueden pasar ${_unit.plural} a ${ing.unit.plural}');
         return false;
+      }
+    }
+    // Si se pagó otro precio por la presentación, queda actualizado.
+    final ing = store.ingredients[_ingredientId];
+    final pres = _purchase ? _presentationOf(ing) : null;
+    final packs = parseNumber(_packs.text) ?? 1;
+    if (ing != null && pres != null && packs > 0) {
+      final paid = (int.parse(_amount.text) / packs).round();
+      if (paid != pres.price) {
+        await store.saveIngredient(ing.copyWith(presentations: [
+          for (final p in ing.presentations) p.id == pres.id ? p.copyWith(price: paid) : p,
+        ]));
       }
     }
     await store.saveExpense(Expense(
@@ -375,11 +405,59 @@ class _ExpenseFormState extends State<_ExpenseForm> {
                           ? null
                           : (id) => setState(() {
                                 _ingredientId = id;
+                                _presentationId = null;
                                 _unit = store.ingredients[id]?.unit ?? _unit;
                               }),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                ],
+              ),
+              if (ing != null && ing.presentations.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: DropdownButtonFormField<String?>(
+                        isExpanded: true,
+                        initialValue: _presentationId,
+                        decoration: const InputDecoration(labelText: 'Presentación'),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                              value: null, child: Text('Otra / escribir la cantidad')),
+                          for (final p in ing.presentations)
+                            DropdownMenuItem<String?>(
+                              value: p.id,
+                              child: Text([
+                                if (p.preferred) '★',
+                                if (p.brand.isNotEmpty) p.brand,
+                                '${number(p.qty)} ${p.unit.symbol}',
+                                cop(p.price),
+                              ].join(' ')),
+                            ),
+                        ],
+                        onChanged: (id) => setState(() {
+                          _presentationId = id;
+                          _fillFromPresentation(ing);
+                        }),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 110,
+                      child: TextFormField(
+                        controller: _packs,
+                        enabled: _presentationId != null,
+                        decoration: const InputDecoration(labelText: 'Paquetes'),
+                        onChanged: (_) => setState(() => _fillFromPresentation(ing)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
                   Expanded(
                     child: TextFormField(
                       controller: _qty,
@@ -391,6 +469,8 @@ class _ExpenseFormState extends State<_ExpenseForm> {
                   SizedBox(
                     width: 110,
                     child: DropdownButtonFormField<Unit>(
+                      // La clave lo redibuja cuando la presentación cambia la unidad.
+                      key: ValueKey(_unit),
                       isExpanded: true,
                       initialValue: _unit,
                       decoration: const InputDecoration(labelText: 'Unidad'),
@@ -407,9 +487,12 @@ class _ExpenseFormState extends State<_ExpenseForm> {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'Entran ${friendlyQty(inStock, ing.unit)} · nuevo precio '
-                    '${cop(amount / inStock)}/${ing.unit.symbol}'
-                    '${ing.costPerUnit > 0 ? ' (antes ${cop(ing.costPerUnit)})' : ''}',
+                    ing.presentations.isEmpty
+                        ? 'Entran ${friendlyQty(inStock, ing.unit)} · nuevo precio '
+                            '${cop(amount / inStock)}/${ing.unit.symbol}'
+                            '${ing.costPerUnit > 0 ? ' (antes ${cop(ing.costPerUnit)})' : ''}'
+                        : 'Entran ${friendlyQty(inStock, ing.unit)}. '
+                            '${_presentationOf(ing) == null ? 'El costo en recetas lo fija la presentación preferida.' : 'Si el valor cambió, se actualiza el precio de esa presentación.'}',
                     style: const TextStyle(fontSize: 12.5, color: KekiColors.blueDeep),
                   ),
                 ),

@@ -34,7 +34,7 @@ void main() {
       'Producción',
       'Productos',
       'Recetas',
-      'Inventario',
+      'Ingredientes',
       'Gastos',
       'Ajustes',
       'Inicio',
@@ -59,6 +59,16 @@ void main() {
     await tester.tap(find.text('×2'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Ingredientes para 24 porciones'), findsOneWidget);
+
+    // Una receta usada dentro de otra se abre al tocarla.
+    await tester.tap(find.text('Bizcocho de vainilla'));
+    await tester.pumpAndSettle();
+    final enlace = find.text('Chantilly con crema de leche').last;
+    await tester.ensureVisible(enlace);
+    await tester.pumpAndSettle();
+    await tester.tap(enlace);
+    await tester.pumpAndSettle();
+    expect(find.text('Va dentro de: Bizcocho de vainilla'), findsOneWidget);
 
     // Pedidos: avanzar el de María Fernanda (En preparación → Listo).
     await tester.tap(find.descendant(
@@ -118,6 +128,46 @@ void main() {
     expect(store.costSettings.hourlyRate, 10000);
     expect(store.costSettings.overheadRate, closeTo(0.1, 1e-9));
 
+    // Ingredientes: filtrar por categoría y comprar 2 bolsas de la harina
+    // preferida pagando otro precio; la presentación queda actualizada.
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationRail), matching: find.text('Ingredientes')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Harinas y almidones'));
+    await tester.pumpAndSettle();
+    final harinaAntes = store.ingredients['i-harina']!.stock;
+    await tester.tap(find.text('Compra'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Otra / escribir la cantidad'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('★ Nariño 2.500 g \$8.800').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Paquetes'), '2');
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextFormField, '17600'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Valor pagado'), '18000');
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final harina = store.ingredients['i-harina']!;
+    expect(harina.stock, closeTo(harinaAntes + 5, 1e-9));
+    expect(harina.presentations.first.price, 9000);
+    expect(harina.unitCost, closeTo(3600, 0.01));
+
+    // El formulario muestra las presentaciones y deja agregar otra.
+    await tester.tap(find.byTooltip('Editar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Marcas y presentaciones'), findsOneWidget);
+    await tester.tap(find.text('Agregar presentación'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Quitar presentación').last);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Cancelar').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Todas'));
+    await tester.pumpAndSettle();
+
     // Cada formulario se abre sin problemas de espacio.
     Future<void> openForm(String section, Finder button) async {
       await tester.tap(find.descendant(
@@ -136,8 +186,8 @@ void main() {
     await openForm('Pedidos', find.text('Nuevo pedido'));
     await openForm('Productos', find.byTooltip('Editar'));
     await openForm('Recetas', find.byTooltip('Editar'));
-    await openForm('Inventario', find.byTooltip('Editar'));
-    await openForm('Inventario', find.text('Compra'));
+    await openForm('Ingredientes', find.byTooltip('Editar'));
+    await openForm('Ingredientes', find.text('Compra'));
     await openForm('Gastos', find.text('Nuevo gasto'));
   });
 }

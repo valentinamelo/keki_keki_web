@@ -127,6 +127,23 @@ void main() {
     expect(otro.lastBackup, isNull);
   });
 
+  test('preparar una torta descuenta también los ingredientes del chantilly', () async {
+    final store = await sampleStore();
+    final sofia = store.orders.values.firstWhere((o) => o.client == 'Sofía Martínez');
+    final cremaAntes = store.ingredients['i-crema']!.stock;
+    var o = await store.setOrderStatus(sofia, OrderStatus.enPreparacion);
+    // 1 torta de vainilla = 1 receta = 250 g de chantilly = 200 ml de crema.
+    expect(store.ingredients['i-crema']!.stock, closeTo(cremaAntes - 200, 1e-9));
+    expect(o.consumed!['i-crema'], closeTo(200, 1e-9));
+    o = await store.setOrderStatus(o, OrderStatus.cancelado);
+    expect(store.ingredients['i-crema']!.stock, closeTo(cremaAntes, 1e-9));
+
+    final chantilly = store.recipes['r-chantilly']!;
+    expect(store.recipesUsingRecipe(chantilly.id).single.id, 'r-vain');
+    expect(store.costOf(store.recipes['r-vain']!).total,
+        greaterThan(store.costOf(chantilly).total));
+  });
+
   test('una compra suma stock y actualiza el precio; borrarla lo revierte', () async {
     final store = await sampleStore();
     final antes = store.ingredients['i-harina']!.stock; // en kg
