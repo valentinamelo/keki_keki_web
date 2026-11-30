@@ -59,6 +59,11 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
   sobre ingredientes) + `extraCost` + mano de obra (`Product.laborMinutes` ×
   `CostSettings.hourlyRate`). Los ajustes viven en `ajustes.valorHora` e
   `ajustes.indirectos`; en 0 dan el mismo costo que la v1.0.0.
+- Lista de compras: `lib/logic/shopping.dart` (`shoppingList`, puro) y
+  `screens/shopping_screen.dart` (diálogo, se abre desde Ingredientes, Producción e
+  Inicio). Cuenta pedidos abiertos sin `stockApplied` con entrega antes del límite
+  (incluidos atrasados); paquetes de `costPresentation`; lugar = tienda de la
+  presentación, si no `supplier`.
 - Reportes: `lib/logic/reports.dart` (`salesReport`, puro) y
   `screens/reports_screen.dart`. Cuenta pedidos entregados por `dueAt` en el
   periodo; el costo es `store.costOfProduct` con precios de hoy. Un producto con

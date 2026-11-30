@@ -170,6 +170,22 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, 'Todas'));
     await tester.pumpAndSettle();
 
+    // Lista de compras desde Ingredientes: con el mínimo, los chips de
+    // chocolate (300 g de 400) siempre aparecen; se manda por WhatsApp.
+    await tester.tap(find.text('Lista de compras'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Chips de chocolate')),
+        findsOneWidget);
+    await tester.tap(find.text('7 días'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'WhatsApp'));
+    await tester.pumpAndSettle();
+    expect(lastOpenedUrl, startsWith('https://wa.me/?text='));
+    expect(Uri.decodeComponent(lastOpenedUrl!), contains('Chips de chocolate'));
+    await tester.tap(find.text('Cerrar'));
+    await tester.pumpAndSettle();
+
     // Nuevo ingrediente como en el Excel: nombre, marca, cantidad, unidad y
     // precio; el valor unitario se calcula solo y el inventario queda en g.
     await tester.tap(find.text('Nuevo ingrediente'));

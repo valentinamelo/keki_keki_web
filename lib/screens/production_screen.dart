@@ -12,6 +12,7 @@ import '../print/print_html.dart';
 import '../web/browser.dart';
 import '../widgets/common.dart';
 import 'order_form.dart';
+import 'shopping_screen.dart';
 
 class ProductionScreen extends StatefulWidget {
   const ProductionScreen({super.key});
@@ -76,6 +77,11 @@ class _ProductionScreenState extends State<ProductionScreen> {
           onPressed: _pickDay,
           icon: const Icon(Icons.event, size: 18),
           label: const Text('Otro día'),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => showShoppingList(context),
+          icon: const Icon(Icons.shopping_cart_outlined, size: 18),
+          label: const Text('Lista de compras'),
         ),
         OutlinedButton.icon(
           onPressed: active.isEmpty ? null : () => _print(comandasHtml(active, store)),

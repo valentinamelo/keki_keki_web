@@ -10,6 +10,7 @@ import '../models/models.dart';
 import '../widgets/common.dart';
 import 'order_form.dart';
 import 'settings_screen.dart';
+import 'shopping_screen.dart';
 import 'shell.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -186,8 +187,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               SectionCard(
                 title: 'Por comprar',
                 trailing: TextButton(
-                  onPressed: () => ShellNav.goTo(context, Section.inventario),
-                  child: const Text('Ingredientes'),
+                  onPressed: () => showShoppingList(context),
+                  child: const Text('Lista de compras'),
                 ),
                 child: store.lowStock.isEmpty
                     ? const Text('Todo el inventario está sobre el mínimo.',

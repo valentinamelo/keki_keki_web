@@ -11,6 +11,7 @@ import '../core/units.dart';
 import '../models/models.dart';
 import '../widgets/common.dart';
 import 'expenses_screen.dart';
+import 'shopping_screen.dart';
 
 /// Nombre que se muestra para un ingrediente sin categoría.
 const String kNoCategory = 'Sin categoría';
@@ -56,6 +57,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
       subtitle: '${store.ingredients.length} ingredientes · valor en bodega ${cop(value)} · '
           '${store.lowStock.length} por comprar',
       actions: [
+        OutlinedButton.icon(
+          onPressed: () => showShoppingList(context),
+          icon: const Icon(Icons.shopping_cart_outlined, size: 18),
+          label: const Text('Lista de compras'),
+        ),
         FilledButton.icon(
           onPressed: () => showIngredientForm(context),
           icon: const Icon(Icons.add),

@@ -6,6 +6,7 @@ import '../core/format.dart';
 import '../core/units.dart';
 import '../data/store.dart';
 import '../logic/costing.dart';
+import '../logic/shopping.dart';
 import '../models/models.dart';
 
 String _esc(String s) => s
@@ -177,4 +178,26 @@ String recipeHtml(Recipe r, double portions, AppStore store) {
     if (sub.steps.isNotEmpty) b.writeln('<pre>${_esc(sub.steps)}</pre>');
   }
   return _page(r.name, b.toString());
+}
+
+/// Lista de compras agrupada por lugar, con casillas para marcar.
+String shoppingHtml(List<ShoppingItem> list, String business, String period) {
+  final b = StringBuffer()
+    ..writeln('<h1>Lista de compras</h1>')
+    ..writeln('<div class="muted">${_esc(business)} · ${_esc(period)}</div>');
+  var total = 0.0;
+  for (final e in byPlace(list).entries) {
+    final sub = e.value.fold(0.0, (s, i) => s + i.estimate);
+    total += sub;
+    b.writeln('<h2>${_esc(e.key)} <span class="muted">· ${cop(sub)}</span></h2><table>');
+    for (final i in e.value) {
+      b.writeln('<tr><td style="width:22px">☐</td>'
+          '<td>${_esc(i.ingredient.name)}</td>'
+          '<td><b>${_esc(i.buyText)}</b></td>'
+          '<td class="num">${cop(i.estimate)}</td></tr>');
+    }
+    b.writeln('</table>');
+  }
+  b.writeln('<p class="num"><b>Total estimado: ${cop(total)}</b></p>');
+  return _page('Lista de compras', b.toString());
 }
