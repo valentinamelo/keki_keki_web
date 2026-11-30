@@ -59,6 +59,12 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
   sobre ingredientes) + `extraCost` + mano de obra (`Product.laborMinutes` ×
   `CostSettings.hourlyRate`). Los ajustes viven en `ajustes.valorHora` e
   `ajustes.indirectos`; en 0 dan el mismo costo que la v1.0.0.
+- Opciones de producto: `Product.optionGroups` (`OptionGroup` con `qty`/`unit` por
+  unidad del producto y `ProductOption` con receta o ingrediente y `extraPrice`).
+  En el pedido, `OrderItem.choices` (`OrderChoice`) es una copia de la opción al
+  momento de pedir (no se recalcula si cambia el producto); `unitPrice` ya incluye
+  los adicionales. `choiceCost`, `lineUnitCost` (`store.costOfLine`) e
+  `ingredientNeeds` las cuentan. `productCost` es sin opciones.
 - Lista de compras: `lib/logic/shopping.dart` (`shoppingList`, puro) y
   `screens/shopping_screen.dart` (diálogo, se abre desde Ingredientes, Producción e
   Inicio). Cuenta pedidos abiertos sin `stockApplied` con entrega antes del límite

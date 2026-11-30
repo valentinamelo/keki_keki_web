@@ -23,7 +23,7 @@ Order pedido(int n, DateTime due, List<OrderItem> items,
 
 void main() {
   // Costos de hoy: torta $20.000, cupcakes $8.000; «gaseosa» no tiene receta.
-  double? costo(String id) => {'torta': 20000.0, 'cup': 8000.0}[id];
+  double? costo(OrderItem l) => {'torta': 20000.0, 'cup': 8000.0}[l.productId];
 
   const torta = OrderItem(productId: 'torta', name: 'Torta', qty: 1, unitPrice: 50000);
   const cups = OrderItem(productId: 'cup', name: 'Cupcakes x6', qty: 2, unitPrice: 21000);
@@ -81,7 +81,8 @@ void main() {
     // La torta tiene costo en el primer pedido y no en el segundo: no se
     // mezcla, toda la torta queda sin costo y su costo anterior se retira.
     var llamadas = 0;
-    double? soloLaPrimera(String id) => id == 'torta' && llamadas++ == 0 ? 20000 : null;
+    double? soloLaPrimera(OrderItem l) =>
+        l.productId == 'torta' && llamadas++ == 0 ? 20000 : null;
     final r = salesReport(pedidos.take(2), nov, dic, soloLaPrimera);
     final t = r.products.firstWhere((p) => p.key == 'torta');
     expect(t.cost, isNull);

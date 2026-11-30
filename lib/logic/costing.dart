@@ -242,6 +242,50 @@ double? productCost(
 ]) =>
     productCostDetail(product, recipes, ingredients, settings)?.total;
 
+/// Costo de la opción [c] para una unidad del producto: su receta o su
+/// ingrediente en la cantidad del grupo. 0 si la opción no tiene ni receta
+/// ni ingrediente; `null` si no se puede calcular (receta borrada, receta en
+/// gramos sin rendimiento, unidades que no se convierten).
+double? choiceCost(
+  OrderChoice c,
+  Map<String, Recipe> recipes,
+  Map<String, Ingredient> ingredients,
+) {
+  if (c.recipeId != null) {
+    final sub = recipes[c.recipeId];
+    final batches = sub == null ? null : recipeBatches(sub, c.qty, c.unit);
+    if (batches == null) return null;
+    return batches * recipeCost(sub!, ingredients, recipes).total;
+  }
+  if (c.ingredientId != null) {
+    final ing = ingredients[c.ingredientId];
+    final q = ing?.toStockUnit(c.qty, c.unit);
+    return q == null ? null : q * ing!.unitCost;
+  }
+  return 0;
+}
+
+/// Costo de una unidad de [line]: el del producto más las opciones
+/// escogidas (a las que también se les suman los indirectos). `null` si el
+/// producto no existe o no tiene receta.
+double? lineUnitCost(
+  OrderItem line,
+  Map<String, Product> products,
+  Map<String, Recipe> recipes,
+  Map<String, Ingredient> ingredients, [
+  CostSettings settings = CostSettings.none,
+]) {
+  final product = products[line.productId];
+  if (product == null) return null;
+  final base = productCost(product, recipes, ingredients, settings);
+  if (base == null) return null;
+  var extra = 0.0;
+  for (final c in line.choices) {
+    extra += choiceCost(c, recipes, ingredients) ?? 0;
+  }
+  return base + extra * (1 + settings.overheadRate);
+}
+
 /// Margen de ganancia sobre el precio (0,35 = 35 %), o `null` sin costo.
 double? margin(int price, double? cost) =>
     cost == null || price <= 0 ? null : (price - cost) / price;
@@ -269,9 +313,22 @@ Map<String, double> ingredientNeeds(
     for (final line in order.items) {
       final product = products[line.productId];
       final recipe = recipes[product?.recipeId];
-      if (product == null || recipe == null) continue;
-      final factor = scaleFactor(recipe, product.portions * line.qty);
-      _addNeeds(recipe, factor, recipes, ingredients, needs, {});
+      if (product != null && recipe != null) {
+        final factor = scaleFactor(recipe, product.portions * line.qty);
+        _addNeeds(recipe, factor, recipes, ingredients, needs, {});
+      }
+      // El relleno, la cubierta… que se escogieron en el pedido.
+      for (final c in line.choices) {
+        final qty = c.qty * line.qty;
+        if (c.recipeId != null) {
+          final sub = recipes[c.recipeId];
+          final batches = sub == null ? null : recipeBatches(sub, qty, c.unit);
+          if (batches != null) _addNeeds(sub!, batches, recipes, ingredients, needs, {});
+        } else if (c.ingredientId != null) {
+          final q = ingredients[c.ingredientId]?.toStockUnit(qty, c.unit);
+          if (q != null) needs[c.ingredientId!] = (needs[c.ingredientId!] ?? 0) + q;
+        }
+      }
     }
   }
   return needs;

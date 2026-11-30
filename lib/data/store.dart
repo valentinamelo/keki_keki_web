@@ -168,6 +168,10 @@ class AppStore extends ChangeNotifier {
   double? costOfProduct(Product p) =>
       productCost(p, recipes, ingredients, costSettings);
 
+  /// Costo de una unidad de una línea de pedido (producto y opciones).
+  double? costOfLine(OrderItem line) =>
+      lineUnitCost(line, products, recipes, ingredients, costSettings);
+
   ProductCost? costDetailOf(Product p) =>
       productCostDetail(p, recipes, ingredients, costSettings);
 

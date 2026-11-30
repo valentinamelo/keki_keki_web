@@ -242,6 +242,12 @@ class _ComandaCard extends StatelessWidget {
                     children: [
                       Text('${i.qty}× ${i.name}',
                           style: const TextStyle(fontWeight: FontWeight.w600)),
+                      if (i.choices.isNotEmpty)
+                        Text(i.choicesText,
+                            style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: KekiColors.blueDeep)),
                       if (i.notes.isNotEmpty)
                         Text(i.notes,
                             style: const TextStyle(

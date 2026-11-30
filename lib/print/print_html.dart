@@ -58,6 +58,7 @@ String _comandaBody(Order o, AppStore store) {
     ..writeln('<h2>Productos</h2><table>');
   for (final i in o.items) {
     b.writeln('<tr><td class="num"><b>${i.qty}×</b></td><td><b>${_esc(i.name)}</b>'
+        '${i.choices.isNotEmpty ? '<div><b>${_esc(i.choicesText)}</b></div>' : ''}'
         '${i.notes.isNotEmpty ? '<div class="note">${_esc(i.notes)}</div>' : ''}</td></tr>');
   }
   b.writeln('</table>');
@@ -111,6 +112,7 @@ String productionHtml(DateTime day, List<Order> orders, AppStore store) {
   for (final o in orders) {
     final items = o.items
         .map((i) => '${i.qty}× ${_esc(i.name)}'
+            '${i.choices.isNotEmpty ? ' · ${_esc(i.choicesText)}' : ''}'
             '${i.notes.isNotEmpty ? ' <span class="note">(${_esc(i.notes)})</span>' : ''}')
         .join('<br>');
     b.writeln('<tr><td>${o.number}</td><td>${_esc(clock(o.dueAt))}</td>'

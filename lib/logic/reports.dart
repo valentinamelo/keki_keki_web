@@ -73,12 +73,13 @@ class SalesReport {
 
 /// Arma el reporte con los pedidos **entregados** de [orders] cuya entrega
 /// cae entre [from] (incluido) y [to] (excluido). [unitCost] da el costo de
-/// una unidad de un producto (con los precios de hoy) o `null` si no se sabe.
+/// una unidad de la línea (producto y opciones escogidas, con los precios de
+/// hoy) o `null` si no se sabe.
 SalesReport salesReport(
   Iterable<Order> orders,
   DateTime from,
   DateTime to,
-  double? Function(String productId) unitCost,
+  double? Function(OrderItem line) unitCost,
 ) {
   final r = SalesReport._();
   final byKey = <String, ProductSales>{};
@@ -100,7 +101,7 @@ SalesReport salesReport(
       p.units += line.qty;
       p.revenue += line.subtotal;
       r.productRevenue += line.subtotal;
-      final c = line.productId == null ? null : unitCost(line.productId!);
+      final c = line.productId == null ? null : unitCost(line);
       if (c == null || p.cost == null) {
         // Si alguna venta no tiene costo, el producto queda sin margen.
         if (p.cost != null) r.revenueWithoutCost += p.revenue - line.subtotal;
