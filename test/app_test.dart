@@ -223,6 +223,33 @@ void main() {
         hayVentas ? findsOneWidget : findsNothing);
     expect(tester.takeException(), isNull);
 
+    // Pedido con opciones: la cubierta es obligatoria y el ganache suma $4.000.
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationRail), matching: find.text('Pedidos')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nuevo pedido'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Cliente'), 'Ana Opciones');
+    await tester.tap(find.text('Otro (escribir)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Torta de chocolate 10-12 pers. · \$37.000').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Sin relleno'), findsOneWidget);
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Escoge «Cubierta» para Torta de chocolate 10-12 pers.'), findsOneWidget);
+    await tester.tap(find.text('Escoger…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ganache (+\$4.000)').last);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextFormField, '41000'), findsOneWidget);
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final ana = store.orders.values.firstWhere((o) => o.client == 'Ana Opciones');
+    expect(ana.items.single.unitPrice, 41000);
+    expect(ana.items.single.choicesText, 'Cubierta: Ganache');
+
     // Cada formulario se abre sin problemas de espacio.
     Future<void> openForm(String section, Finder button) async {
       await tester.tap(find.descendant(
@@ -240,6 +267,18 @@ void main() {
 
     await openForm('Pedidos', find.text('Nuevo pedido'));
     await openForm('Productos', find.byTooltip('Editar'));
+    // El producto con relleno y cubierta muestra sus grupos de opciones.
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationRail), matching: find.text('Productos')));
+    await tester.pumpAndSettle();
+    // El primero de la lista son los cupcakes, con «Cubierta» obligatoria.
+    await tester.tap(find.byTooltip('Editar').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Opciones que se escogen en el pedido'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Cubierta'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Cancelar').last);
+    await tester.pumpAndSettle();
     await openForm('Recetas', find.byTooltip('Editar'));
     await openForm('Ingredientes', find.byTooltip('Editar'));
     await openForm('Ingredientes', find.text('Compra'));

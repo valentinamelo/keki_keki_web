@@ -60,10 +60,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final r = salesReport(store.orders.values, _from, _to, (id) {
-      final p = store.products[id];
-      return p == null ? null : store.costOfProduct(p);
-    });
+    final r = salesReport(store.orders.values, _from, _to, store.costOfLine);
 
     return PageBody(
       title: 'Reportes',

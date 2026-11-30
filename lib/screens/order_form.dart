@@ -30,13 +30,46 @@ void printComanda(BuildContext context, Order order) {
 
 /// Línea editable del pedido.
 class _LineDraft {
-  _LineDraft({this.productId, String name = '', int qty = 1, int price = 0, String notes = ''})
+  _LineDraft(
+      {this.productId,
+      String name = '',
+      int qty = 1,
+      int price = 0,
+      String notes = '',
+      this.original = const []})
       : name = TextEditingController(text: name),
         qty = TextEditingController(text: '$qty'),
         price = TextEditingController(text: price == 0 ? '' : '$price'),
-        notes = TextEditingController(text: notes);
+        notes = TextEditingController(text: notes),
+        choices = {for (final c in original) c.groupId: c.optionId};
 
   String? productId;
+
+  /// Opción escogida en cada grupo (id del grupo → id de la opción).
+  final Map<String, String?> choices;
+
+  /// Opciones con que se guardó la línea (se conservan si el producto
+  /// cambió y ya no tiene ese grupo u opción).
+  List<OrderChoice> original;
+
+  /// Opciones escogidas según los grupos actuales de [product].
+  List<OrderChoice> choicesFor(Product? product) {
+    if (product == null) return original;
+    final out = <OrderChoice>[];
+    for (final g in product.optionGroups) {
+      final id = choices[g.id];
+      if (id == null) continue;
+      final o = g.options.where((o) => o.id == id).firstOrNull;
+      if (o != null) {
+        out.add(OrderChoice.of(g, o));
+        continue;
+      }
+      // La opción ya no existe en el producto: se conserva como se guardó.
+      final old = original.where((c) => c.groupId == g.id && c.optionId == id).firstOrNull;
+      if (old != null) out.add(old);
+    }
+    return out;
+  }
   final TextEditingController name;
   final TextEditingController qty;
   final TextEditingController price;
@@ -89,7 +122,8 @@ class _OrderFormState extends State<_OrderForm> {
                 name: i.name,
                 qty: i.qty,
                 price: i.unitPrice,
-                notes: i.notes),
+                notes: i.notes,
+                original: i.choices),
         ];
 
   @override
@@ -126,16 +160,32 @@ class _OrderFormState extends State<_OrderForm> {
 
   Future<bool> _save() async {
     if (!_formKey.currentState!.validate()) return false;
-    final items = [
+    final products = StoreScope.read(context).products;
+    final used = [
       for (final l in _lines)
-        if (l.name.text.trim().isNotEmpty && l.qtyValue > 0)
-          OrderItem(
-            productId: l.productId,
-            name: l.name.text.trim(),
-            qty: l.qtyValue,
-            unitPrice: l.priceValue,
-            notes: l.notes.text.trim(),
-          ),
+        if (l.name.text.trim().isNotEmpty && l.qtyValue > 0) l,
+    ];
+    // Los grupos obligatorios (la cubierta, por ejemplo) deben escogerse.
+    for (final l in used) {
+      final p = products[l.productId];
+      final chosen = l.choicesFor(p).map((c) => c.groupId).toSet();
+      for (final g in p?.optionGroups ?? const <OptionGroup>[]) {
+        if (g.required && !chosen.contains(g.id)) {
+          showSnack(context, 'Escoge «${g.name}» para ${p!.name}');
+          return false;
+        }
+      }
+    }
+    final items = [
+      for (final l in used)
+        OrderItem(
+          productId: l.productId,
+          name: l.name.text.trim(),
+          qty: l.qtyValue,
+          unitPrice: l.priceValue,
+          notes: l.notes.text.trim(),
+          choices: l.choicesFor(products[l.productId]),
+        ),
     ];
     if (items.isEmpty) {
       showSnack(context, 'Agrega al menos un producto');
@@ -424,6 +474,8 @@ class _LineEditor extends StatelessWidget {
                       line.productId = p.id;
                       line.name.text = p.name;
                       line.price.text = '${p.price}';
+                      line.choices.clear();
+                      line.original = const [];
                     }
                     onChanged();
                   },
@@ -457,6 +509,53 @@ class _LineEditor extends StatelessWidget {
               ),
             ],
           ),
+          if (products.where((p) => p.id == line.productId).firstOrNull
+              case final product? when product.optionGroups.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final g in product.optionGroups)
+                  SizedBox(
+                    width: 230,
+                    child: DropdownButtonFormField<String?>(
+                      key: ValueKey('${line.productId}-${g.id}'),
+                      isExpanded: true,
+                      initialValue: g.options.any((o) => o.id == line.choices[g.id])
+                          ? line.choices[g.id]
+                          : null,
+                      decoration: InputDecoration(
+                        labelText: g.required ? '${g.name} *' : g.name,
+                        hintText: g.required ? 'Escoger…' : 'Sin ${g.name.toLowerCase()}',
+                      ),
+                      items: [
+                        if (!g.required)
+                          DropdownMenuItem<String?>(
+                              value: null, child: Text('Sin ${g.name.toLowerCase()}')),
+                        for (final o in g.options)
+                          DropdownMenuItem<String?>(
+                            value: o.id,
+                            child: Text(
+                              '${o.name}${o.extraPrice > 0 ? ' (+${cop(o.extraPrice)})' : ''}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) {
+                        line.choices[g.id] = v;
+                        // Precio = el del producto + los adicionales escogidos.
+                        final extras = line
+                            .choicesFor(product)
+                            .fold(0, (s, c) => s + c.extraPrice);
+                        line.price.text = '${product.price + extras}';
+                        onChanged();
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: 6),
           Row(
             children: [
@@ -657,6 +756,10 @@ class _OrderDetail extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(i.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            if (i.choices.isNotEmpty)
+                              Text(i.choicesText,
+                                  style: const TextStyle(
+                                      fontSize: 12.5, color: KekiColors.blueDeep)),
                             if (i.notes.isNotEmpty)
                               Text(i.notes, style: const TextStyle(fontSize: 12.5, fontStyle: FontStyle.italic)),
                           ],

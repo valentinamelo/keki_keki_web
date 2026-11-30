@@ -44,13 +44,42 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
       {'ingredienteId': id, 'cantidad': qty, 'unidad': unit};
 
   Map<String, dynamic> line(String productId, String name, int qty, int price,
-          [String notes = '']) =>
+          [String notes = '', List<Map<String, dynamic>> choices = const []]) =>
       {
         'productoId': productId,
         'nombre': name,
         'cantidad': qty,
         'precioUnitario': price,
         'notas': notes,
+        'opciones': choices,
+      };
+
+  // Opciones de los productos: relleno y cubierta.
+  Map<String, dynamic> option(String id, String name,
+          {String? recipe, String? ingredient, int extra = 0}) =>
+      {'id': id, 'nombre': name, 'recetaId': recipe, 'ingredienteId': ingredient, 'adicional': extra};
+  Map<String, dynamic> group(String id, String name, bool required, double qty, String unit,
+          List<Map<String, dynamic>> options) =>
+      {
+        'id': id,
+        'nombre': name,
+        'obligatorio': required,
+        'cantidad': qty,
+        'unidad': unit,
+        'opciones': options,
+      };
+  Map<String, dynamic> choice(String groupId, String group, String optionId, String option,
+          {String? recipe, String? ingredient, double qty = 0, String unit = 'g', int extra = 0}) =>
+      {
+        'grupoId': groupId,
+        'grupo': group,
+        'opcionId': optionId,
+        'opcion': option,
+        'recetaId': recipe,
+        'ingredienteId': ingredient,
+        'cantidad': qty,
+        'unidad': unit,
+        'adicional': extra,
       };
 
   var n = 0;
@@ -121,7 +150,10 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
     order('Café La Esquina', -3, 8, [line('p-gall-12', 'Galletas con chips x12', 3, 20000)],
         status: 'entregado', deposit: 60000, delivery: true, address: 'Cra 15 # 82-30', channel: 'telefono', method: 'transferencia'),
     order('María Fernanda', 0, 16, [
-      line('p-choc-12', 'Torta de chocolate 10-12 pers.', 1, 37000, 'Mensaje: «Feliz cumpleaños, mamá»'),
+      line('p-choc-12', 'Torta de chocolate 10-12 pers.', 1, 37000, 'Mensaje: «Feliz cumpleaños, mamá»', [
+        choice('g-relleno', 'Relleno', 'o-arequipe', 'Arequipe', ingredient: 'i-arequipe', qty: 200),
+        choice('g-cubierta', 'Cubierta', 'o-chantilly', 'Chantilly', recipe: 'r-chantilly', qty: 250),
+      ]),
       line('p-cup-6', 'Cupcakes de vainilla x6', 1, 21000),
     ], status: 'enPreparacion', deposit: 29000, phone: '311 555 0101', paidDay: 0, method: 'efectivo', notes: 'Recoge a las 4 p. m.'),
     order('Juan Pablo', 1, 10, [line('p-tres-12', 'Torta tres leches 10-12 pers.', 1, 37000)],
@@ -166,6 +198,9 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
       ing('i-condensada', 'Leche condensada', 'g', 1200, 800, 18, cup: 300, cat: 'Lácteos'),
       ing('i-crema', 'Crema de leche', 'ml', 900, 500, 16, cat: 'Lácteos'),
       ing('i-chips', 'Chips de chocolate', 'g', 300, 400, 45, cup: 170, cat: 'Chocolates y cocoa'),
+      ing('i-arequipe', 'Arequipe', 'g', 1000, 500, 0, cat: 'Lácteos', pres: [
+        pres('pr-arequipe-1', 'Alpina', 500, 'g', 9500, store: 'Éxito'),
+      ]),
       ing('i-caja', 'Caja para torta', 'unidad', 12, 10, 2500, cat: 'Empaques'),
       ing('i-base', 'Base de cartón', 'unidad', 15, 10, 1200, cat: 'Empaques'),
     ],
@@ -191,6 +226,21 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
             '3. Agregar huevos, leche, aceite y vainilla; batir 2 minutos.\n'
             '4. Hornear 35–40 minutos, hasta que el palillo salga limpio.',
         'notas': 'Dejar enfriar antes de cubrir.',
+      },
+      {
+        'id': 'r-ganache',
+        'nombre': 'Ganache de chocolate',
+        'porciones': 1,
+        'rendimiento': 'Para rellenar o cubrir',
+        'rindeCantidad': 200,
+        'rindeUnidad': 'g',
+        'ingredientes': [
+          item('i-chips', 100, 'g'),
+          item('i-crema', 100, 'ml'),
+        ],
+        'preparacion': 'Calentar la crema sin hervir, verter sobre el chocolate y '
+            'mezclar hasta que brille. Dejar enfriar.',
+        'notas': '',
       },
       {
         'id': 'r-chantilly',
@@ -288,11 +338,27 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
       },
     ],
     'productos': [
-      {'id': 'p-choc-12', 'nombre': 'Torta de chocolate 10-12 pers.', 'precio': 37000, 'categoria': 'Tortas', 'recetaId': 'r-choc', 'porciones': 12, 'costoExtra': 3700, 'minutosTrabajo': 45, 'activo': true},
+      {'id': 'p-choc-12', 'nombre': 'Torta de chocolate 10-12 pers.', 'precio': 37000, 'categoria': 'Tortas', 'recetaId': 'r-choc', 'porciones': 12, 'costoExtra': 3700, 'minutosTrabajo': 45, 'activo': true,
+        'opciones': [
+          group('g-relleno', 'Relleno', false, 200, 'g', [
+            option('o-arequipe', 'Arequipe', ingredient: 'i-arequipe'),
+            option('o-ganache-r', 'Ganache', recipe: 'r-ganache', extra: 3000),
+          ]),
+          group('g-cubierta', 'Cubierta', true, 250, 'g', [
+            option('o-chantilly', 'Chantilly', recipe: 'r-chantilly'),
+            option('o-ganache-c', 'Ganache', recipe: 'r-ganache', extra: 4000),
+          ]),
+        ]},
       {'id': 'p-choc-20', 'nombre': 'Torta de chocolate 18-20 pers.', 'precio': 58000, 'categoria': 'Tortas', 'recetaId': 'r-choc', 'porciones': 20, 'costoExtra': 3700, 'minutosTrabajo': 60, 'activo': true},
       {'id': 'p-vain-12', 'nombre': 'Torta de vainilla 10-12 pers.', 'precio': 35000, 'categoria': 'Tortas', 'recetaId': 'r-vain', 'porciones': 12, 'costoExtra': 3700, 'minutosTrabajo': 45, 'activo': true},
       {'id': 'p-tres-12', 'nombre': 'Torta tres leches 10-12 pers.', 'precio': 37000, 'categoria': 'Tortas', 'recetaId': 'r-tres', 'porciones': 12, 'costoExtra': 2500, 'minutosTrabajo': 40, 'activo': true},
-      {'id': 'p-cup-6', 'nombre': 'Cupcakes de vainilla x6', 'precio': 21000, 'categoria': 'Cupcakes', 'recetaId': 'r-cup', 'porciones': 6, 'costoExtra': 2000, 'minutosTrabajo': 30, 'activo': true},
+      {'id': 'p-cup-6', 'nombre': 'Cupcakes de vainilla x6', 'precio': 21000, 'categoria': 'Cupcakes', 'recetaId': 'r-cup', 'porciones': 6, 'costoExtra': 2000, 'minutosTrabajo': 30, 'activo': true,
+        'opciones': [
+          group('g-cup-cubierta', 'Cubierta', true, 90, 'g', [
+            option('o-cup-chantilly', 'Chantilly', recipe: 'r-chantilly'),
+            option('o-cup-ganache', 'Ganache', recipe: 'r-ganache', extra: 2000),
+          ]),
+        ]},
       {'id': 'p-gall-12', 'nombre': 'Galletas con chips x12', 'precio': 20000, 'categoria': 'Galletas', 'recetaId': 'r-gall', 'porciones': 12, 'costoExtra': 1500, 'minutosTrabajo': 25, 'activo': true},
     ],
     'pedidos': orders,
