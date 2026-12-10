@@ -29,16 +29,21 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
 - `lib/data/store.dart` (`AppStore`, un `ChangeNotifier`) tiene todo el estado y las
   operaciones; las pantallas lo leen con `StoreScope.of(context)` y actúan con
   `StoreScope.read(context)`.
-- Modelos en `lib/models/models.dart` (Ingredient, StockMovement, Recipe, Product,
-  Order con sus Payment, Expense) con `toMap`/`fromMap` y campos de JSON en español.
+- Modelos en `lib/models/models.dart` (Ingredient con sus Presentation,
+  StockMovement, Recipe con sus RecipeItem, Product con sus OptionGroup y
+  ProductOption, Order con sus OrderItem, OrderChoice y Payment, Expense) con
+  `toMap`/`fromMap` y campos de JSON en español.
 - Cálculos puros en `lib/logic/costing.dart` (escalar recetas, costos, margen,
   ingredientes necesarios) y unidades en `lib/core/units.dart`
   (`convertWithDensity` usa los «gramos por taza» del ingrediente; lb = 500 g).
 - Reglas de negocio: al pasar un pedido a «En preparación» se descuentan del
   inventario los ingredientes de sus recetas (`stockApplied`) y el pedido guarda
   lo descontado (`consumed`, JSON `stockDescontado`); al cancelarlo se devuelve
-  eso mismo (los pedidos viejos sin ese dato lo recalculan); editar un pedido ya descontado ajusta la diferencia. Una compra de
-  ingrediente (gasto) suma stock y fija el precio por unidad; borrarla lo revierte.
+  eso mismo (los pedidos viejos sin ese dato lo recalculan); editar un pedido ya
+  descontado ajusta la diferencia. Una compra de ingrediente (gasto) suma stock y
+  fija `costPerUnit` (y, si se hizo con una presentación y cambió el precio,
+  actualiza el precio de esa presentación); borrarla o editarla devuelve el stock,
+  pero no restaura el precio anterior.
 - Impresión (comandas, producción, recetas): HTML generado en
   `lib/print/print_html.dart` y abierto en pestaña nueva (`lib/web/`, con versión
   vacía `browser_stub.dart` para las pruebas).
@@ -72,8 +77,9 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
   presentación, si no `supplier`.
 - Reportes: `lib/logic/reports.dart` (`salesReport`, puro) y
   `screens/reports_screen.dart`. Cuenta pedidos entregados por `dueAt` en el
-  periodo; el costo es `store.costOfProduct` con precios de hoy. Un producto con
-  alguna venta sin costo queda entero sin costo (no se mezcla).
+  periodo; el costo de cada línea es `store.costOfLine` (producto más las opciones
+  escogidas) con precios de hoy. Un producto con alguna venta sin costo queda
+  entero sin costo (no se mezcla).
 - Pagos: `Order.payments` (JSON `pagos`, con fecha, valor y `medio`); `deposit`
   es la suma y se sigue guardando como `abono` para respaldos viejos. Un pedido
   sin `pagos` convierte su `abono` en un pago con medio `otro`. `paymentsBetween`
