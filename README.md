@@ -53,9 +53,11 @@ Ingrediente (categoría, marcas y presentaciones con precio, stock, gramos por t
 Receta (rinde N porciones y, si se quiere, un peso: 250 g; cada ingrediente
         en su unidad: tazas, g, cdta… y también otras recetas: 250 g de chantilly)
    ↑ la usa
-Producto (precio; usa P porciones de la receta + costo extra de empaque)
+Producto (precio; usa P porciones de la receta + costo extra de empaque;
+          opciones como relleno o cubierta, que salen de otra receta o ingrediente)
    ↑ se vende en
-Pedido (líneas con producto, cantidad y personalización)
+Pedido (líneas con producto, cantidad, opciones escogidas y personalización;
+        pagos con fecha y medio)
 ```
 
 - **Costo de un producto** = ingredientes (costo de la receta ÷ porciones de la
@@ -63,16 +65,23 @@ Pedido (líneas con producto, cantidad y personalización)
   y agua) + costo extra (empaque) + mano de obra (minutos de trabajo × valor de la
   hora). El % y el valor de la hora se ponen en **Ajustes › Costos**; vacíos no
   suman. En Productos, al pasar el cursor sobre el costo se ve el detalle.
+- **Opciones del pedido:** el relleno, la cubierta… que se escogen en cada pedido
+  suman su costo (con indirectos) y se descuentan del inventario. Por eso el costo
+  que muestra Productos es sin opciones, y Reportes sí las cuenta.
 - **Inventario automático:** cuando un pedido pasa a **En preparación**, se descuentan
-  los ingredientes de sus recetas (escaladas) y el pedido guarda lo que se descontó.
+  los ingredientes de sus recetas (escaladas, con las recetas usadas dentro y las
+  opciones escogidas) y el pedido guarda lo que se descontó.
   Si se cancela, se devuelve exactamente eso, aunque la receta haya cambiado. Si se
   edita un pedido ya descontado, se ajusta la diferencia. Todo queda en el historial.
 - **Pagos:** cada abono queda con su fecha y su medio. Lo abonado y el saldo del
   pedido salen de la suma de sus pagos, y la Caja los agrupa por día. Los pedidos
   de respaldos anteriores, que solo tenían un abono, quedan con un pago en la fecha
   del pedido y el medio «Otro / sin dato».
-- **Compras:** un gasto marcado como compra de ingrediente suma stock y fija el nuevo
-  precio por unidad (valor pagado ÷ cantidad). Borrar o editar la compra lo revierte.
+- **Compras:** un gasto marcado como compra de ingrediente suma stock. Si el
+  ingrediente tiene presentaciones y la compra se hizo con una, actualiza el precio
+  de esa presentación cuando cambió; si no tiene, fija el precio por unidad (valor
+  pagado ÷ cantidad). Borrar o editar la compra devuelve el stock, pero no el
+  precio anterior (ese se corrige en el ingrediente).
 
 ### Unidades y conversión
 
@@ -131,7 +140,7 @@ Lo que cambia en cada versión está en [CHANGELOG.md](CHANGELOG.md).
   por unidad se llevan siempre en unidades.
 - El costo de un ingrediente es el de su presentación preferida (o la más barata),
   no un promedio. Sin presentaciones, es el de la última compra.
-- Si una compra hecha con una presentación cambió su precio, borrar esa compra no
-  devuelve el precio anterior de la presentación (se corrige en Editar).
+- Borrar o editar una compra devuelve el stock, pero no el precio que tenía el
+  ingrediente o la presentación antes de esa compra (se corrige en Editar).
 - Imprimir abre una pestaña nueva: si Chrome bloquea ventanas emergentes, hay que
   permitirlas para `localhost`.
