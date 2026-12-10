@@ -10,6 +10,7 @@ import '../core/units.dart';
 import '../models/models.dart';
 import '../web/browser.dart';
 import '../widgets/common.dart';
+import 'invoice_import.dart';
 
 class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
@@ -71,6 +72,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           onPressed: list.isEmpty ? null : () => _exportCsv(list),
           icon: const Icon(Icons.download, size: 18),
           label: const Text('Exportar a Excel'),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => showInvoiceImport(context),
+          icon: const Icon(Icons.receipt_long_outlined, size: 18),
+          label: const Text('Importar factura'),
         ),
         FilledButton.icon(
           onPressed: () => showExpenseForm(context),

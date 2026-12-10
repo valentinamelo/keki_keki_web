@@ -70,6 +70,15 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
   momento de pedir (no se recalcula si cambia el producto); `unitPrice` ya incluye
   los adicionales. `choiceCost`, `lineUnitCost` (`store.costOfLine`) e
   `ingredientNeeds` las cuentan. `productCost` es sin opciones.
+- Importar facturas: `lib/logic/invoice.dart` (puro: `parseDianXml` lee el XML de
+  la DIAN, también dentro de un AttachedDocument; `parseReceiptText` interpreta el
+  texto de una foto; `suggestMatch`/`suggestPresentation`) y
+  `screens/invoice_import.dart` (revisión obligatoria). `store.importInvoice`
+  registra cada línea como compra (gasto + stock) y guarda la equivalencia en
+  `store.invoiceMatches` (`ajustes.equivalencias`). Las fotos se leen con
+  Tesseract.js desde `web/ocr` (sin internet; ver `web/ocr/LEEME.md`) vía
+  `recognizeText` en `lib/web/browser_web.dart`; en las pruebas el stub devuelve
+  `ocrTextForTests`/`pickedTextForTests`/`pickedImageForTests`.
 - Lista de compras: `lib/logic/shopping.dart` (`shoppingList`, puro) y
   `screens/shopping_screen.dart` (diálogo, se abre desde Ingredientes, Producción e
   Inicio). Cuenta pedidos abiertos sin `stockApplied` con entrega antes del límite

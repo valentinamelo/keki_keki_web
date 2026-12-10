@@ -40,7 +40,7 @@ al cerrar): `flutter run -d chrome`.
 | **Producción** | Comandas del día elegido (hoy, mañana…) y los ingredientes que necesitan, comparados con el stock: qué falta comprar. Imprime todas las comandas o la lista de producción. |
 | **Productos** | Lo que se vende, con su receta y cuántas porciones usa. Calcula costo (con minutos de trabajo por unidad), margen y un precio sugerido (margen del 60 %). Cada producto puede tener **opciones que se escogen en el pedido**: grupos como Relleno (opcional) o Cubierta (obligatoria), con cuánto lleva una unidad (300 g) y opciones que salen de una receta o un ingrediente, con valor adicional si aplica. |
 | **Recetas** | Ingredientes, preparación y rendimiento. Escala por porciones (×½, ×2, ×3 o cualquier número) o por tamaño de molde redondo; muestra las cantidades como en la receta, en gramos o en la unidad del inventario; calcula costo total y por porción. Se puede imprimir. Una receta puede **llevar otras recetas** (el chantilly dentro de una torta, el pastel esponja en una tres leches): en recetas completas o en gramos si la receta usada dice cuánto rinde. Su costo se suma y sus ingredientes se descuentan al preparar. Al tocar una receta usada se abre. |
-| **Ingredientes** | El catálogo de insumos, como la hoja de ingredientes de un Excel: cada uno con su **categoría** y sus **marcas y presentaciones**. Al crearlo se escribe nombre, marca, cantidad y unidad del paquete (1000 g), precio y dónde comprar, y el panel **calcula el valor unitario** ($3,7 por g); la unidad del inventario se elige sola (g, ml, und o m). La presentación marcada con ★ fija el costo en todas las recetas; si no hay ★, se usa la más barata. También el inventario: stock, mínimo para avisar, valor en bodega, compras (eligiendo la presentación y cuántos paquetes), ajustes por conteo e historial. Filtro por categoría y búsqueda por nombre, marca o lugar de compra. **Lista de compras** (también en Producción e Inicio): lo que falta para los pedidos de hoy, 3 o 7 días (y para no bajar del mínimo), en paquetes de la presentación ★, agrupado por lugar de compra con valor estimado; se imprime o se manda por WhatsApp. |
+| **Ingredientes** | El catálogo de insumos, como la hoja de ingredientes de un Excel: cada uno con su **categoría** y sus **marcas y presentaciones**. Al crearlo se escribe nombre, marca, cantidad y unidad del paquete (1000 g), precio y dónde comprar, y el panel **calcula el valor unitario** ($3,7 por g); la unidad del inventario se elige sola (g, ml, und o m). La presentación marcada con ★ fija el costo en todas las recetas; si no hay ★, se usa la más barata. También el inventario: stock, mínimo para avisar, valor en bodega, compras (eligiendo la presentación y cuántos paquetes), ajustes por conteo e historial. Filtro por categoría y búsqueda por nombre, marca o lugar de compra. **Lista de compras** (también en Producción e Inicio): lo que falta para los pedidos de hoy, 3 o 7 días (y para no bajar del mínimo), en paquetes de la presentación ★, agrupado por lugar de compra con valor estimado; se imprime o se manda por WhatsApp. **Importar factura** (también en Gastos): la factura electrónica (.xml de la DIAN) o una foto leída en el computador sin internet; cada línea se revisa (ingrediente, presentación o cantidad, valor) antes de sumarla al inventario como compra, y lo corregido se recuerda para la próxima. |
 | **Gastos** | Gastos por mes y categoría; exportar a Excel (CSV). Una compra de ingrediente suma la cantidad al inventario y actualiza su precio. |
 | **Reportes** | Por mes o por año: ventas, costo de lo vendido, ganancia y margen, pedido promedio; **cada producto ordenado por la ganancia que deja** (unidades, ventas, costo, ganancia y margen, exportable a Excel); ventas por canal y por día de entrega. Cuenta los pedidos entregados y usa los costos de hoy. |
 | **Ajustes** | Nombre del negocio (sale en las comandas), costos (valor de tu hora de trabajo e indirectos), respaldo, datos de ejemplo y borrar todo. |
@@ -108,12 +108,14 @@ lib/
   logic/whatsapp.dart       Mensajes para clientes y enlace wa.me
   logic/reports.dart        Reporte de ventas: productos, canales y días
   logic/shopping.dart       Lista de compras por lugar, en paquetes
+  logic/invoice.dart        Facturas: XML de la DIAN, texto de fotos y sugerencias
   data/
     storage.dart            Guardado en IndexedDB (Hive) o en memoria (pruebas)
     store.dart              Estado de la app y todas las operaciones (inventario, pedidos…)
     sample_data.dart        Datos de ejemplo
   print/print_html.dart     Páginas para imprimir: comandas, producción, recetas
-  web/                      Descargar archivo, abrir archivo, imprimir (navegador)
+  web/                      Descargar archivo, abrir archivo o foto, imprimir, leer
+                            fotos (navegador)
   widgets/common.dart       Componentes compartidos
   screens/                  Una pantalla por sección + formularios
 test/
@@ -123,10 +125,11 @@ test/
   reports_test.dart         Reporte de ventas por producto, canal y día
   shopping_test.dart        Lista de compras: faltantes, paquetes y lugares
   options_test.dart         Opciones de producto: costo, inventario y guardado
+  invoice_test.dart         Facturas: XML, fotos, tamaños, sugerencias y registro
   app_test.dart             Recorrido por todas las secciones y formularios
 ```
 
-Pruebas: `flutter test` (47 pruebas). Análisis: `flutter analyze`.
+Pruebas: `flutter test` (56 pruebas). Análisis: `flutter analyze`.
 
 ## Versiones
 
@@ -142,5 +145,9 @@ Lo que cambia en cada versión está en [CHANGELOG.md](CHANGELOG.md).
   no un promedio. Sin presentaciones, es el de la última compra.
 - Borrar o editar una compra devuelve el stock, pero no el precio que tenía el
   ingrediente o la presentación antes de esa compra (se corrige en Editar).
+- Leer una foto de factura es aproximado (papel térmico, fotos torcidas,
+  abreviaturas): por eso siempre se revisa antes de guardar. La factura
+  electrónica (.xml) es exacta. El lector de fotos (Tesseract, en `web/ocr`)
+  ocupa unos 10 MB y funciona sin internet.
 - Imprimir abre una pestaña nueva: si Chrome bloquea ventanas emergentes, hay que
   permitirlas para `localhost`.
