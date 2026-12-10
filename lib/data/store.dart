@@ -5,6 +5,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../logic/costing.dart';
+import '../logic/invoice.dart';
 import '../models/models.dart';
 import 'sample_data.dart';
 import 'storage.dart';
@@ -34,6 +35,10 @@ class AppStore extends ChangeNotifier {
 
   /// Valor de la hora de trabajo y costos indirectos (Ajustes › Costos).
   CostSettings costSettings = CostSettings.none;
+
+  /// Correcciones de facturas: descripción normalizada → ingrediente y
+  /// presentación, para reconocerla la próxima vez.
+  final Map<String, InvoiceMatch> invoiceMatches = {};
 
   /// Cuándo se descargó el último respaldo (`null` = nunca).
   DateTime? lastBackup;
@@ -74,6 +79,12 @@ class AppStore extends ChangeNotifier {
     );
     final backup = settings?['ultimoRespaldo'];
     lastBackup = backup is String ? DateTime.tryParse(backup) : null;
+    invoiceMatches
+      ..clear()
+      ..addAll({
+        for (final e in ((settings?['equivalencias'] as Map?) ?? const {}).entries)
+          e.key as String: InvoiceMatch.fromMap(Map<String, dynamic>.from(e.value as Map)),
+      });
     final maxNumber = orders.values.fold(0, (m, o) => o.number > m ? o.number : m);
     _nextOrderNumber = (settings?['siguientePedido'] as num?)?.toInt() ?? maxNumber + 1;
     if (_nextOrderNumber <= maxNumber) _nextOrderNumber = maxNumber + 1;
@@ -85,6 +96,7 @@ class AppStore extends ChangeNotifier {
         'valorHora': costSettings.hourlyRate,
         'indirectos': costSettings.overheadRate,
         if (lastBackup != null) 'ultimoRespaldo': lastBackup!.toIso8601String(),
+        'equivalencias': {for (final e in invoiceMatches.entries) e.key: e.value.toMap()},
       });
 
   Future<void> setCostSettings(CostSettings s) async {
@@ -409,6 +421,66 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Registra las líneas revisadas de una factura como compras: cada una
+  /// suma al inventario y queda como gasto. Si se compró una presentación a
+  /// otro precio, se actualiza; las presentaciones nuevas se agregan al
+  /// ingrediente. Recuerda cada descripción para la próxima factura.
+  /// Devuelve las descripciones que no se pudieron registrar.
+  Future<List<String>> importInvoice({
+    required List<InvoicePurchase> rows,
+    required DateTime date,
+    String supplier = '',
+    String number = '',
+  }) async {
+    final skipped = <String>[];
+    for (final row in rows) {
+      var ing = ingredients[row.ingredientId];
+      if (ing == null || row.amount <= 0) {
+        skipped.add(row.description);
+        continue;
+      }
+      Presentation? pres;
+      final perPack = row.packs > 0 ? (row.amount / row.packs).round() : row.amount;
+      if (row.newPresentation != null) {
+        pres = row.newPresentation!.copyWith(
+            price: perPack,
+            store: row.newPresentation!.store.isEmpty ? supplier : row.newPresentation!.store);
+        ing = ing.copyWith(presentations: [...ing.presentations, pres]);
+        await saveIngredient(ing);
+      } else if (row.presentationId != null) {
+        pres = ing.presentations.where((p) => p.id == row.presentationId).firstOrNull;
+        if (pres != null && pres.price != perPack) {
+          pres = pres.copyWith(price: perPack);
+          ing = ing.copyWith(presentations: [
+            for (final p in ing.presentations) p.id == pres.id ? pres : p,
+          ]);
+          await saveIngredient(ing);
+        }
+      }
+      final qty = pres != null ? pres.qty * row.packs : row.qty;
+      final unit = pres != null ? pres.unit : row.unit;
+      if (qty <= 0 || ing.toStockUnit(qty, unit) == null) {
+        skipped.add(row.description);
+        continue;
+      }
+      await saveExpense(Expense(
+        id: newId(),
+        date: date,
+        category: 'Ingredientes',
+        description: number.isEmpty ? row.description : '${row.description} · Factura $number',
+        amount: row.amount,
+        supplier: supplier,
+        ingredientId: ing.id,
+        qty: qty,
+        unit: unit,
+      ));
+      invoiceMatches[normalize(row.description)] = InvoiceMatch(ing.id, pres?.id);
+    }
+    await _saveSettings();
+    notifyListeners();
+    return skipped;
+  }
+
   Future<void> deleteExpense(String id) async {
     final e = expenses[id];
     if (e == null) return;
@@ -443,6 +515,7 @@ class AppStore extends ChangeNotifier {
         'valorHora': costSettings.hourlyRate,
         'indirectos': costSettings.overheadRate,
         'ultimoRespaldo': when,
+        'equivalencias': {for (final e in invoiceMatches.entries) e.key: e.value.toMap()},
       },
       'ingredientes': [for (final i in ingredients.values) i.toMap()],
       'movimientos': [for (final m in movements.values) m.toMap()],

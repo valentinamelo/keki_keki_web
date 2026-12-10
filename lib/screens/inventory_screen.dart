@@ -11,6 +11,7 @@ import '../core/units.dart';
 import '../models/models.dart';
 import '../widgets/common.dart';
 import 'expenses_screen.dart';
+import 'invoice_import.dart';
 import 'shopping_screen.dart';
 
 /// Nombre que se muestra para un ingrediente sin categoría.
@@ -57,6 +58,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
       subtitle: '${store.ingredients.length} ingredientes · valor en bodega ${cop(value)} · '
           '${store.lowStock.length} por comprar',
       actions: [
+        OutlinedButton.icon(
+          onPressed: () => showInvoiceImport(context),
+          icon: const Icon(Icons.receipt_long_outlined, size: 18),
+          label: const Text('Importar factura'),
+        ),
         OutlinedButton.icon(
           onPressed: () => showShoppingList(context),
           icon: const Icon(Icons.shopping_cart_outlined, size: 18),
@@ -342,14 +348,23 @@ String presentationLabel(Presentation p) => [
 String unitPrice(double v) => v < 100 ? '\$${number(v, decimals: 1)}' : cop(v);
 
 /// Formulario de ingrediente (nuevo si [ingredient] es `null`).
-Future<Ingredient?> showIngredientForm(BuildContext context, {Ingredient? ingredient}) =>
+/// Con [initialName] e [initialPresentation] un ingrediente nuevo arranca
+/// lleno (por ejemplo, desde una factura).
+Future<Ingredient?> showIngredientForm(BuildContext context,
+        {Ingredient? ingredient, String? initialName, Presentation? initialPresentation}) =>
     showDialog<Ingredient>(
-        context: context, builder: (_) => _IngredientForm(ingredient: ingredient));
+        context: context,
+        builder: (_) => _IngredientForm(
+            ingredient: ingredient,
+            initialName: initialName,
+            initialPresentation: initialPresentation));
 
 class _IngredientForm extends StatefulWidget {
-  const _IngredientForm({this.ingredient});
+  const _IngredientForm({this.ingredient, this.initialName, this.initialPresentation});
 
   final Ingredient? ingredient;
+  final String? initialName;
+  final Presentation? initialPresentation;
 
   @override
   State<_IngredientForm> createState() => _IngredientFormState();
@@ -409,7 +424,7 @@ Unit baseUnitFor(Unit u) => switch (u.dimension) {
 class _IngredientFormState extends State<_IngredientForm> {
   final _formKey = GlobalKey<FormState>();
   late final Ingredient? _i = widget.ingredient;
-  late final _name = TextEditingController(text: _i?.name);
+  late final _name = TextEditingController(text: _i?.name ?? widget.initialName);
   late final _category = TextEditingController(text: _i?.category);
   late final _stock = TextEditingController(text: _i == null ? '' : number(_i.stock, decimals: 3));
   late final _min = TextEditingController(text: _i == null ? '' : number(_i.minStock, decimals: 3));
@@ -417,7 +432,8 @@ class _IngredientFormState extends State<_IngredientForm> {
       text: _i == null || _i.costPerUnit == 0 ? '' : number(_i.costPerUnit, decimals: 2));
   late final _cup = TextEditingController(
       text: _i == null || _i.gramsPerCup == 0 ? '' : number(_i.gramsPerCup));
-  late Unit _unit = _i?.unit ?? Unit.g;
+  late Unit _unit = _i?.unit ??
+      (widget.initialPresentation == null ? Unit.g : baseUnitFor(widget.initialPresentation!.unit));
 
   /// Si se cambió a mano «Se lleva en»; si no, sigue a la presentación.
   late bool _unitChosen = _i != null;
@@ -425,7 +441,9 @@ class _IngredientFormState extends State<_IngredientForm> {
   /// Un ingrediente nuevo arranca con una presentación en blanco para llenar.
   late final List<_PresentationDraft> _presentations = [
     for (final p in _i?.presentations ?? const <Presentation>[]) _PresentationDraft(p),
-    if ((_i?.presentations ?? const []).isEmpty && (_i?.costPerUnit ?? 0) == 0)
+    if (_i == null && widget.initialPresentation != null)
+      _PresentationDraft(widget.initialPresentation)
+    else if ((_i?.presentations ?? const []).isEmpty && (_i?.costPerUnit ?? 0) == 0)
       _PresentationDraft()..unit = Unit.g,
   ];
 

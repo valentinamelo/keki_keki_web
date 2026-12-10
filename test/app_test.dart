@@ -186,6 +186,47 @@ void main() {
     await tester.tap(find.text('Cerrar'));
     await tester.pumpAndSettle();
 
+    // Importar factura electrónica: reconoce harina y arequipe; la bolsa no.
+    pickedTextForTests = '''<Invoice xmlns:cac="urn:cac" xmlns:cbc="urn:cbc">
+  <cbc:ID>FE-77</cbc:ID><cbc:IssueDate>2026-12-05</cbc:IssueDate>
+  <cac:AccountingSupplierParty><cac:Party><cac:PartyName><cbc:Name>INSUMOS</cbc:Name></cac:PartyName></cac:Party></cac:AccountingSupplierParty>
+  <cac:InvoiceLine><cbc:InvoicedQuantity unitCode="94">2</cbc:InvoicedQuantity><cbc:LineExtensionAmount>18000</cbc:LineExtensionAmount><cac:Item><cbc:Description>HARINA TRIGO NARIÑO 2500G</cbc:Description></cac:Item></cac:InvoiceLine>
+  <cac:InvoiceLine><cbc:InvoicedQuantity unitCode="94">1</cbc:InvoicedQuantity><cbc:LineExtensionAmount>9500</cbc:LineExtensionAmount><cac:Item><cbc:Description>AREQUIPE ALPINA 500G</cbc:Description></cac:Item></cac:InvoiceLine>
+  <cac:InvoiceLine><cbc:InvoicedQuantity unitCode="94">1</cbc:InvoicedQuantity><cbc:LineExtensionAmount>200</cbc:LineExtensionAmount><cac:Item><cbc:Description>BOLSA PLASTICA</cbc:Description></cac:Item></cac:InvoiceLine>
+</Invoice>''';
+    final harinaKg = store.ingredients['i-harina']!.stock;
+    final arequipeG = store.ingredients['i-arequipe']!.stock;
+    final gastosAntes = store.expenses.length;
+    await tester.tap(find.text('Importar factura'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Factura electrónica (XML)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Revisar factura'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Registrar 2 compra(s)'));
+    await tester.pumpAndSettle();
+    expect(store.ingredients['i-harina']!.stock, closeTo(harinaKg + 5, 1e-9));
+    expect(store.ingredients['i-arequipe']!.stock, closeTo(arequipeG + 500, 1e-9));
+    expect(store.expenses.length, gastosAntes + 2);
+    pickedTextForTests = null;
+
+    // Importar foto: el texto leído trae los huevos de la presentación Santa Anita.
+    pickedImageForTests = 'data:image/png;base64,AAAA';
+    ocrTextForTests = 'TIENDA DON PEPE\nFECHA 06/12/2026\nHUEVO SANTA ANITA X30   18.000\nTOTAL 18.000\n';
+    final huevos = store.ingredients['i-huevos']!.stock;
+    await tester.tap(find.text('Importar factura'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Foto de la factura'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ver el texto leído de la foto'), findsOneWidget);
+    expect(find.text('Total de la factura: \$18.000 ✓'), findsOneWidget);
+    await tester.tap(find.text('Registrar 1 compra(s)'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(store.ingredients['i-huevos']!.stock, huevos + 30);
+    pickedImageForTests = null;
+    ocrTextForTests = null;
+
     // Nuevo ingrediente como en el Excel: nombre, marca, cantidad, unidad y
     // precio; el valor unitario se calcula solo y el inventario queda en g.
     await tester.tap(find.text('Nuevo ingrediente'));
