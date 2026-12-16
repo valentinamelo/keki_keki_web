@@ -166,6 +166,12 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
     ], delivery: true, address: 'Av. El Dorado # 68-51 piso 4', channel: 'telefono'),
   ];
 
+  // Lo que lleva cada torta además de su receta: una caja y una base.
+  final cajaYBase = [
+    {'ingredienteId': 'i-caja', 'cantidad': 1, 'unidad': 'unidad'},
+    {'ingredienteId': 'i-base', 'cantidad': 1, 'unidad': 'unidad'},
+  ];
+
   return {
     'app': 'keki_admin_web',
     'version': 1,
@@ -338,7 +344,7 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
       },
     ],
     'productos': [
-      {'id': 'p-choc-12', 'nombre': 'Torta de chocolate 10-12 pers.', 'precio': 37000, 'categoria': 'Tortas', 'recetaId': 'r-choc', 'porciones': 12, 'costoExtra': 3700, 'minutosTrabajo': 45, 'activo': true,
+      {'id': 'p-choc-12', 'nombre': 'Torta de chocolate 10-12 pers.', 'precio': 37000, 'categoria': 'Tortas', 'recetaId': 'r-choc', 'porciones': 12, 'costoExtra': 0, 'componentes': cajaYBase, 'minutosTrabajo': 45, 'activo': true,
         'opciones': [
           group('g-relleno', 'Relleno', false, 200, 'g', [
             option('o-arequipe', 'Arequipe', ingredient: 'i-arequipe'),
@@ -349,8 +355,8 @@ Map<String, dynamic> buildSampleData({DateTime? now}) {
             option('o-ganache-c', 'Ganache', recipe: 'r-ganache', extra: 4000),
           ]),
         ]},
-      {'id': 'p-choc-20', 'nombre': 'Torta de chocolate 18-20 pers.', 'precio': 58000, 'categoria': 'Tortas', 'recetaId': 'r-choc', 'porciones': 20, 'costoExtra': 3700, 'minutosTrabajo': 60, 'activo': true},
-      {'id': 'p-vain-12', 'nombre': 'Torta de vainilla 10-12 pers.', 'precio': 35000, 'categoria': 'Tortas', 'recetaId': 'r-vain', 'porciones': 12, 'costoExtra': 3700, 'minutosTrabajo': 45, 'activo': true},
+      {'id': 'p-choc-20', 'nombre': 'Torta de chocolate 18-20 pers.', 'precio': 58000, 'categoria': 'Tortas', 'recetaId': 'r-choc', 'porciones': 20, 'costoExtra': 0, 'componentes': cajaYBase, 'minutosTrabajo': 60, 'activo': true},
+      {'id': 'p-vain-12', 'nombre': 'Torta de vainilla 10-12 pers.', 'precio': 35000, 'categoria': 'Tortas', 'recetaId': 'r-vain', 'porciones': 12, 'costoExtra': 0, 'componentes': cajaYBase, 'minutosTrabajo': 45, 'activo': true},
       {'id': 'p-tres-12', 'nombre': 'Torta tres leches 10-12 pers.', 'precio': 37000, 'categoria': 'Tortas', 'recetaId': 'r-tres', 'porciones': 12, 'costoExtra': 2500, 'minutosTrabajo': 40, 'activo': true},
       {'id': 'p-cup-6', 'nombre': 'Cupcakes de vainilla x6', 'precio': 21000, 'categoria': 'Cupcakes', 'recetaId': 'r-cup', 'porciones': 6, 'costoExtra': 2000, 'minutosTrabajo': 30, 'activo': true,
         'opciones': [

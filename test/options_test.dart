@@ -83,6 +83,71 @@ void main() {
     expect(needs['c'], 200);
   });
 
+  group('lleva además (cantidad fija por unidad)', () {
+    const caja22 = Ingredient(id: 'k22', name: 'Caja 22 cm', unit: Unit.unidad, costPerUnit: 1200);
+    const caja26 = Ingredient(id: 'k26', name: 'Caja 26 cm', unit: Unit.unidad, costPerUnit: 2600);
+    final ings = {...ingredients, 'k22': caja22, 'k26': caja26};
+    // Misma receta; la de 24 porciones usa el doble de bizcocho, pero no el
+    // doble de ganache ni de caja.
+    const chica = Product(id: 'c', name: 'Torta 12', price: 40000, recipeId: 'b', portions: 12,
+        components: [
+          RecipeItem(ingredientId: 'k22', qty: 1, unit: Unit.unidad),
+          RecipeItem(recipeId: 'g', qty: 200, unit: Unit.g), // 1 ganache = $6.000
+        ]);
+    const grande = Product(id: 'g24', name: 'Torta 24', price: 70000, recipeId: 'b', portions: 24,
+        components: [
+          RecipeItem(ingredientId: 'k26', qty: 1, unit: Unit.unidad),
+          RecipeItem(recipeId: 'g', qty: 300, unit: Unit.g), // 1,5 ganache = $9.000
+        ]);
+
+    test('el costo suma lo fijo sin escalarlo por porciones', () {
+      final c = productCostDetail(chica, recipes, ings)!;
+      expect(c.ingredients, 2000);
+      expect(c.fixed, 1200 + 6000);
+      final g = productCostDetail(grande, recipes, ings)!;
+      expect(g.ingredients, 4000, reason: 'la receta sí escala');
+      expect(g.fixed, 2600 + 9000, reason: 'lo fijo es lo de ese tamaño');
+      expect(g.total, 4000 + 2600 + 9000);
+    });
+
+    test('los indirectos van sobre lo que se cocina, no sobre la caja', () {
+      const ajustes = CostSettings(overheadRate: 0.1);
+      final c = productCostDetail(chica, recipes, ings, ajustes)!;
+      expect(c.overhead, closeTo((2000 + 6000) * 0.1, 0.01));
+    });
+
+    test('sin receta pero con lo que lleva igual tiene costo', () {
+      const soloCaja = Product(id: 's', name: 'Caja regalo', price: 5000, components: [
+        RecipeItem(ingredientId: 'k22', qty: 2, unit: Unit.unidad),
+      ]);
+      expect(productCost(soloCaja, recipes, ings), 2400);
+      expect(productCost(const Product(id: 'x', name: 'X', price: 1), recipes, ings), isNull);
+    });
+
+    test('se descuenta del inventario por cada unidad pedida', () {
+      final o = Order(
+        id: 'o',
+        number: 1,
+        client: 'X',
+        createdAt: DateTime(2026),
+        dueAt: DateTime(2026),
+        items: const [OrderItem(productId: 'g24', name: 'Torta 24', qty: 2, unitPrice: 1)],
+      );
+      final needs = ingredientNeeds([o], {'g24': grande}, recipes, ings);
+      expect(needs['k26'], 2);
+      expect(needs['h'], 2000, reason: 'bizcocho de 24 porciones × 2');
+      expect(needs['ch'], 300, reason: '1,5 ganache × 2 = 300 g de chocolate');
+    });
+
+    test('se guarda y los productos viejos no traen nada', () {
+      final ida = Product.fromMap(grande.toMap());
+      expect(ida.components.length, 2);
+      expect(ida.components.last.recipeId, 'g');
+      expect(ida.components.last.qty, 300);
+      expect(Product.fromMap({'id': 'v', 'nombre': 'Vieja'}).components, isEmpty);
+    });
+  });
+
   test('la opción queda guardada como estaba aunque cambie el producto', () {
     final c = escoger(relleno, 'og');
     final linea = OrderItem(productId: 'p', name: 'Torta', qty: 1, unitPrice: 43000, choices: [c]);

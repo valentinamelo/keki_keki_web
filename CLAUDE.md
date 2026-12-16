@@ -60,9 +60,13 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
   (en el store: `store.scaled` y `store.costOf`) e `ingredientNeeds` expande las
   recetas usadas. `recipeContains` evita ciclos en el editor y los cálculos
   cortan si encuentran uno.
-- Costos: `productCostDetail` suma ingredientes + indirectos (`CostSettings.overheadRate`
-  sobre ingredientes) + `extraCost` + mano de obra (`Product.laborMinutes` ×
-  `CostSettings.hourlyRate`). Los ajustes viven en `ajustes.valorHora` e
+- Costos: `productCostDetail` suma ingredientes (receta escalada por porciones) +
+  `fixed` (`Product.components`, JSON `componentes`: `RecipeItem` en cantidad fija
+  por unidad, no escalan; `componentCost`/`fixedItemCost`) + indirectos
+  (`CostSettings.overheadRate` sobre la receta y los componentes que son recetas,
+  no sobre ingredientes como la caja) + `extraCost` + mano de obra
+  (`Product.laborMinutes` × `CostSettings.hourlyRate`). `ingredientNeeds` también
+  descuenta los componentes. Un producto sin receta pero con componentes tiene costo. Los ajustes viven en `ajustes.valorHora` e
   `ajustes.indirectos`; en 0 dan el mismo costo que la v1.0.0.
 - Opciones de producto: `Product.optionGroups` (`OptionGroup` con `qty`/`unit` por
   unidad del producto y `ProductOption` con receta o ingrediente y `extraPrice`).
