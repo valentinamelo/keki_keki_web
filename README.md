@@ -38,7 +38,7 @@ al cerrar): `flutter run -d chrome`.
 | **Pedidos** | Crear, editar y seguir pedidos (cliente, canal, fecha y hora, domicilio, productos con personalización, abono). Filtros por estado y fecha, búsqueda, registrar pagos (valor, medio y fecha; se pueden borrar si fueron un error), imprimir comanda y escribirle al cliente por **WhatsApp** (confirmar el pedido, avisar que está listo o recordar el saldo, con el mensaje ya escrito). Estados: Pendiente → En preparación → Listo → Entregado (o Cancelado). Al escoger un producto con opciones aparecen sus listas (relleno, cubierta…); el precio suma los adicionales y la comanda, la producción y el mensaje de WhatsApp las muestran. |
 | **Caja** | Lo que se cobró en un día (hoy, ayer u otro), separado por medio de pago (efectivo, Nequi, Daviplata, transferencia, tarjeta), el efectivo que debería haber, los gastos de ese día y lo cobrado en el mes. |
 | **Producción** | Comandas del día elegido (hoy, mañana…) y los ingredientes que necesitan, comparados con el stock: qué falta comprar. Imprime todas las comandas o la lista de producción. |
-| **Productos** | Lo que se vende, con su receta y cuántas porciones usa. Calcula costo (con minutos de trabajo por unidad), margen y un precio sugerido (margen del 60 %). Cada producto puede tener **opciones que se escogen en el pedido**: grupos como Relleno (opcional) o Cubierta (obligatoria), con cuánto lleva una unidad (300 g) y opciones que salen de una receta o un ingrediente, con valor adicional si aplica. |
+| **Productos** | Lo que se vende, con su receta y cuántas porciones usa. Calcula costo (con minutos de trabajo por unidad), margen y un precio sugerido (margen del 60 %). Cada producto puede tener **opciones que se escogen en el pedido**: grupos como Relleno (opcional) o Cubierta (obligatoria), con cuánto lleva una unidad (300 g) y opciones que salen de una receta o un ingrediente, con valor adicional si aplica. También **lo que lleva además en cantidad fija** (la caja y la base de su tamaño, el chantilly que lleva siempre): no crece con las porciones, se suma al costo y se descuenta del inventario. |
 | **Recetas** | Ingredientes, preparación y rendimiento. Escala por porciones (×½, ×2, ×3 o cualquier número) o por tamaño de molde redondo; muestra las cantidades como en la receta, en gramos o en la unidad del inventario; calcula costo total y por porción. Se puede imprimir. Una receta puede **llevar otras recetas** (el chantilly dentro de una torta, el pastel esponja en una tres leches): en recetas completas o en gramos si la receta usada dice cuánto rinde. Su costo se suma y sus ingredientes se descuentan al preparar. Al tocar una receta usada se abre. |
 | **Ingredientes** | El catálogo de insumos, como la hoja de ingredientes de un Excel: cada uno con su **categoría** y sus **marcas y presentaciones**. Al crearlo se escribe nombre, marca, cantidad y unidad del paquete (1000 g), precio y dónde comprar, y el panel **calcula el valor unitario** ($3,7 por g); la unidad del inventario se elige sola (g, ml, und o m). La presentación marcada con ★ fija el costo en todas las recetas; si no hay ★, se usa la más barata. También el inventario: stock, mínimo para avisar, valor en bodega, compras (eligiendo la presentación y cuántos paquetes), ajustes por conteo e historial. Filtro por categoría y búsqueda por nombre, marca o lugar de compra. **Lista de compras** (también en Producción e Inicio): lo que falta para los pedidos de hoy, 3 o 7 días (y para no bajar del mínimo), en paquetes de la presentación ★, agrupado por lugar de compra con valor estimado; se imprime o se manda por WhatsApp. **Importar factura** (también en Gastos): la factura electrónica (.xml de la DIAN) o una foto leída en el computador sin internet; cada línea se revisa (ingrediente, presentación o cantidad, valor) antes de sumarla al inventario como compra, y lo corregido se recuerda para la próxima. |
 | **Gastos** | Gastos por mes y categoría; exportar a Excel (CSV). Una compra de ingrediente suma la cantidad al inventario y actualiza su precio. |
@@ -53,7 +53,8 @@ Ingrediente (categoría, marcas y presentaciones con precio, stock, gramos por t
 Receta (rinde N porciones y, si se quiere, un peso: 250 g; cada ingrediente
         en su unidad: tazas, g, cdta… y también otras recetas: 250 g de chantilly)
    ↑ la usa
-Producto (precio; usa P porciones de la receta + costo extra de empaque;
+Producto (precio; usa P porciones de la receta + lo que lleva además en cantidad
+          fija: caja, base, chantilly; otros costos sin inventario;
           opciones como relleno o cubierta, que salen de otra receta o ingrediente)
    ↑ se vende en
 Pedido (líneas con producto, cantidad, opciones escogidas y personalización;
@@ -61,9 +62,10 @@ Pedido (líneas con producto, cantidad, opciones escogidas y personalización;
 ```
 
 - **Costo de un producto** = ingredientes (costo de la receta ÷ porciones de la
-  receta × porciones que usa) + indirectos (un % de los ingredientes, por gas, luz
-  y agua) + costo extra (empaque) + mano de obra (minutos de trabajo × valor de la
-  hora). El % y el valor de la hora se ponen en **Ajustes › Costos**; vacíos no
+  receta × porciones que usa) + lo que lleva además en cantidad fija (caja, base,
+  chantilly…, con su precio real) + indirectos (un % de lo que se cocina: la receta
+  y las recetas que lleva además, no la caja ni la base) + otros costos (topper,
+  cinta…) + mano de obra (minutos de trabajo × valor de la hora). El % y el valor de la hora se ponen en **Ajustes › Costos**; vacíos no
   suman. En Productos, al pasar el cursor sobre el costo se ve el detalle.
 - **Opciones del pedido:** el relleno, la cubierta… que se escogen en cada pedido
   suman su costo (con indirectos) y se descuentan del inventario. Por eso el costo
@@ -129,7 +131,7 @@ test/
   app_test.dart             Recorrido por todas las secciones y formularios
 ```
 
-Pruebas: `flutter test` (56 pruebas). Análisis: `flutter analyze`.
+Pruebas: `flutter test` (62 pruebas). Análisis: `flutter analyze`.
 
 ## Versiones
 

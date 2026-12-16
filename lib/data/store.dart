@@ -191,6 +191,11 @@ class AppStore extends ChangeNotifier {
   List<Product> productsUsing(String recipeId) =>
       products.values.where((p) => p.recipeId == recipeId).toList();
 
+  /// Productos que llevan [id] (ingrediente o receta) en «lleva además».
+  List<Product> productsWithComponent(String id) => products.values
+      .where((p) => p.components.any((c) => c.ingredientId == id || c.recipeId == id))
+      .toList();
+
   /// Recetas que usan el ingrediente [ingredientId].
   List<Recipe> recipesUsing(String ingredientId) => recipes.values
       .where((r) => r.items.any((i) => i.ingredientId == ingredientId))

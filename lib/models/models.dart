@@ -500,6 +500,7 @@ class Product {
     this.laborMinutes = 0,
     this.active = true,
     this.optionGroups = const [],
+    this.components = const [],
   });
 
   final String id;
@@ -519,6 +520,11 @@ class Product {
   /// Opciones que se escogen en cada pedido (relleno, cubierta…).
   final List<OptionGroup> optionGroups;
 
+  /// Lo que lleva cada unidad además de su receta, en cantidad fija (no
+  /// depende de las porciones): la caja, la base, 250 g de chantilly…
+  /// Ingredientes o recetas, como las líneas de una receta.
+  final List<RecipeItem> components;
+
   Product copyWith({
     String? name,
     int? price,
@@ -530,6 +536,7 @@ class Product {
     double? laborMinutes,
     bool? active,
     List<OptionGroup>? optionGroups,
+    List<RecipeItem>? components,
   }) =>
       Product(
         id: id,
@@ -542,6 +549,7 @@ class Product {
         laborMinutes: laborMinutes ?? this.laborMinutes,
         active: active ?? this.active,
         optionGroups: optionGroups ?? this.optionGroups,
+        components: components ?? this.components,
       );
 
   Map<String, dynamic> toMap() => {
@@ -555,6 +563,7 @@ class Product {
         'minutosTrabajo': laborMinutes,
         'activo': active,
         'opciones': [for (final g in optionGroups) g.toMap()],
+        'componentes': [for (final c in components) c.toMap()],
       };
 
   factory Product.fromMap(Map<String, dynamic> m) => Product(
@@ -570,6 +579,10 @@ class Product {
         optionGroups: [
           for (final g in (m['opciones'] as List? ?? const []))
             OptionGroup.fromMap(Map<String, dynamic>.from(g as Map)),
+        ],
+        components: [
+          for (final c in (m['componentes'] as List? ?? const []))
+            RecipeItem.fromMap(Map<String, dynamic>.from(c as Map)),
         ],
       );
 }

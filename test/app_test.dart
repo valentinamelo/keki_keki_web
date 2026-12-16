@@ -317,6 +317,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Opciones que se escogen en el pedido'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Cubierta'), findsOneWidget);
+    expect(find.text('Lleva además (cantidad fija por unidad)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Cancelar').last);
+    await tester.pumpAndSettle();
+    // La torta de chocolate (tercera: cupcakes, galletas, tortas) lleva caja y base.
+    await tester.tap(find.byTooltip('Editar').at(2));
+    await tester.pumpAndSettle();
+    expect(find.text('Caja para torta'), findsOneWidget);
+    expect(find.text('Base de cartón'), findsOneWidget);
+    expect(find.text('Costo \$2.500'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Cancelar').last);
     await tester.pumpAndSettle();

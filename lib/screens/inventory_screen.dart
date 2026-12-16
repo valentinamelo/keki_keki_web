@@ -238,13 +238,20 @@ class _IngredientRow extends StatelessWidget {
                   onPressed: () async {
                     final store = StoreScope.read(context);
                     final used = store.recipesUsing(i.id);
+                    final inProducts = store.productsWithComponent(i.id);
                     final ok = await confirm(context,
                         title: '¿Borrar ${i.name}?',
-                        message: used.isEmpty
+                        message: used.isEmpty && inProducts.isEmpty
                             ? 'Se borra de los ingredientes.'
-                            : 'Lo usan ${used.length} receta(s): '
-                                '${used.map((r) => r.name).join(', ')}. '
-                                'Quedarán con un ingrediente borrado.');
+                            : [
+                                if (used.isNotEmpty)
+                                  'Lo usan ${used.length} receta(s): '
+                                      '${used.map((r) => r.name).join(', ')}.',
+                                if (inProducts.isNotEmpty)
+                                  'Lo llevan ${inProducts.length} producto(s): '
+                                      '${inProducts.map((p) => p.name).join(', ')}.',
+                                'Quedarán con un ingrediente borrado.',
+                              ].join(' '));
                     if (ok) await store.deleteIngredient(i.id);
                   },
                   icon: const Icon(Icons.delete_outline, size: 20, color: KekiColors.red),

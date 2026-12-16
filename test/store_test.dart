@@ -144,6 +144,28 @@ void main() {
         greaterThan(store.costOf(chantilly).total));
   });
 
+  test('la caja y la base de la torta se descuentan al prepararla', () async {
+    final store = await sampleStore();
+    final torta = store.products['p-choc-12']!;
+    final detalle = store.costDetailOf(torta)!;
+    expect(detalle.fixed, 2500 + 1200, reason: 'caja + base, antes «costo extra»');
+    expect(detalle.extra, 0);
+    final cajas = store.ingredients['i-caja']!.stock;
+    final bases = store.ingredients['i-base']!.stock;
+    final o = await store.saveOrder(Order(
+      id: newId(),
+      number: 0,
+      client: 'Prueba',
+      createdAt: DateTime.now(),
+      dueAt: DateTime.now(),
+      items: const [OrderItem(productId: 'p-choc-12', name: 'Torta', qty: 2, unitPrice: 37000)],
+    ));
+    await store.setOrderStatus(o, OrderStatus.enPreparacion);
+    expect(store.ingredients['i-caja']!.stock, cajas - 2);
+    expect(store.ingredients['i-base']!.stock, bases - 2);
+    expect(store.productsWithComponent('i-caja').length, 3);
+  });
+
   test('una compra suma stock y actualiza el precio; borrarla lo revierte', () async {
     final store = await sampleStore();
     final antes = store.ingredients['i-harina']!.stock; // en kg

@@ -16,7 +16,8 @@ import '../widgets/common.dart';
 String costBreakdown(ProductCost c) => [
       'Ingredientes ${cop(c.ingredients)}',
       if (c.overhead > 0) 'Indirectos ${cop(c.overhead)}',
-      if (c.extra > 0) 'Empaque y extras ${cop(c.extra)}',
+      if (c.fixed > 0) 'Lleva además ${cop(c.fixed)}',
+      if (c.extra > 0) 'Otros ${cop(c.extra)}',
       if (c.labor > 0) 'Mano de obra ${cop(c.labor)}',
     ].join(' + ');
 
@@ -124,9 +125,10 @@ class _ProductRow extends StatelessWidget {
             Expanded(
               flex: 4,
               child: Text(
-                recipe == null
-                    ? 'Sin receta'
-                    : '${recipe.name} · ${number(p.portions)} porc.',
+                [
+                  recipe == null ? 'Sin receta' : '${recipe.name} · ${number(p.portions)} porc.',
+                  if (p.components.isNotEmpty) '+ ${p.components.length} fijo(s)',
+                ].join(' '),
                 style: TextStyle(color: recipe == null ? KekiColors.text2 : KekiColors.text),
               ),
             ),
@@ -230,6 +232,37 @@ class _OptionDraft {
   }
 }
 
+/// Línea editable de «lleva además»: [ref] es `i:id` o `r:id`.
+class _ComponentDraft {
+  _ComponentDraft([RecipeItem? c])
+      : ref = c == null
+            ? null
+            : c.isRecipe
+                ? 'r:${c.recipeId}'
+                : 'i:${c.ingredientId}',
+        qty = TextEditingController(text: c == null ? '1' : number(c.qty, decimals: 3)),
+        unit = c?.unit ?? Unit.unidad;
+
+  String? ref;
+  final TextEditingController qty;
+  Unit unit;
+
+  bool get isRecipe => ref?.startsWith('r:') ?? false;
+  String? get id => ref?.substring(2);
+
+  /// `null` si falta el ingrediente o la cantidad.
+  RecipeItem? build() {
+    final q = parseNumber(qty.text) ?? 0;
+    if (id == null || q <= 0) return null;
+    return RecipeItem(
+      ingredientId: isRecipe ? '' : id!,
+      recipeId: isRecipe ? id : null,
+      qty: q,
+      unit: unit,
+    );
+  }
+}
+
 /// Grupo de opciones editable (Relleno, Cubierta…).
 class _GroupDraft {
   _GroupDraft([OptionGroup? g, bool copy = false])
@@ -293,6 +326,9 @@ class _ProductFormState extends State<_ProductForm> {
   late final List<_GroupDraft> _groups = [
     for (final g in _p?.optionGroups ?? const <OptionGroup>[]) _GroupDraft(g),
   ];
+  late final List<_ComponentDraft> _components = [
+    for (final c in _p?.components ?? const <RecipeItem>[]) _ComponentDraft(c),
+  ];
 
   /// Filas quitadas: se liberan al cerrar el formulario.
   final List<Object> _removed = [];
@@ -305,9 +341,13 @@ class _ProductFormState extends State<_ProductForm> {
     for (final g in _groups) {
       g.dispose();
     }
+    for (final c in _components) {
+      c.qty.dispose();
+    }
     for (final r in _removed) {
       if (r is _GroupDraft) r.dispose();
       if (r is _OptionDraft) r.dispose();
+      if (r is _ComponentDraft) r.qty.dispose();
     }
     super.dispose();
   }
@@ -326,10 +366,17 @@ class _ProductFormState extends State<_ProductForm> {
           for (final g in _groups)
             if (g.name.text.trim().isNotEmpty) g.build(),
         ],
+        components: [
+          for (final c in _components) ?c.build(),
+        ],
       );
 
   Future<bool> _save() async {
     if (!_formKey.currentState!.validate()) return false;
+    if (_components.any((c) => c.ref != null && c.build() == null)) {
+      showSnack(context, 'Escribe la cantidad de cada cosa que lleva además, o quítala');
+      return false;
+    }
     for (final g in _groups) {
       final name = g.name.text.trim();
       final hasOptions = g.options.any((o) => o.name.text.trim().isNotEmpty);
@@ -440,9 +487,9 @@ class _ProductFormState extends State<_ProductForm> {
                     controller: _extra,
                     inputFormatters: digits,
                     decoration: const InputDecoration(
-                        labelText: 'Costo extra',
+                        labelText: 'Otros costos',
                         prefixText: '\$ ',
-                        helperText: 'Caja, base, topper'),
+                        helperText: 'Topper, cinta… (no descuenta inventario)'),
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
@@ -462,6 +509,8 @@ class _ProductFormState extends State<_ProductForm> {
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 16),
+            _componentsEditor(store),
+            const SizedBox(height: 16),
             _optionsEditor(store),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -476,7 +525,8 @@ class _ProductFormState extends State<_ProductForm> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: detail == null || cost == null
-                  ? const Text('Elige una receta para calcular el costo y el margen.')
+                  ? const Text('Elige una receta (o agrega lo que lleva) para calcular '
+                      'el costo y el margen.')
                   : Wrap(
                       spacing: 20,
                       runSpacing: 6,
@@ -500,6 +550,119 @@ class _ProductFormState extends State<_ProductForm> {
         ),
       ),
     );
+  }
+
+  /// «Lleva además»: ingredientes o recetas en cantidad fija por unidad.
+  Widget _componentsEditor(AppStore store) {
+    final refs = <String, String>{
+      for (final r in store.recipeList)
+        if (r.id != _recipeId) 'r:${r.id}': '📖 ${r.name}',
+      for (final i in store.ingredientList) 'i:${i.id}': i.name,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Lleva además (cantidad fija por unidad)',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        const Text(
+          'Lo que no crece con las porciones: la caja y la base de este tamaño, '
+          'el chantilly que lleva siempre… Se suma al costo con su precio y se '
+          'descuenta del inventario al preparar.',
+          style: TextStyle(fontSize: 12.5, color: KekiColors.text2),
+        ),
+        const SizedBox(height: 10),
+        for (final c in _components)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 4,
+                  child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: refs.containsKey(c.ref) ? c.ref : null,
+                    decoration: InputDecoration(
+                      labelText: 'Ingrediente o receta',
+                      helperText: _componentCostText(c, store),
+                    ),
+                    items: [
+                      for (final e in refs.entries)
+                        DropdownMenuItem(
+                            value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: (v) => setState(() {
+                      c.ref = v;
+                      // Unidad por defecto: la del ingrediente, o lo que rinde la receta.
+                      if (c.isRecipe) {
+                        final r = store.recipes[c.id];
+                        c.unit = r != null && r.yieldQty > 0 ? r.yieldUnit : Unit.unidad;
+                      } else {
+                        final i = store.ingredients[c.id];
+                        if (i != null && i.toStockUnit(1, c.unit) == null) c.unit = i.unit;
+                      }
+                    }),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 100,
+                  child: TextField(
+                    controller: c.qty,
+                    decoration: const InputDecoration(labelText: 'Cantidad'),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 110,
+                  child: DropdownButtonFormField<Unit>(
+                    key: ValueKey('${c.ref}-${c.unit}'),
+                    isExpanded: true,
+                    initialValue: c.unit,
+                    decoration: const InputDecoration(labelText: 'Unidad'),
+                    items: [
+                      for (final u in Unit.values)
+                        DropdownMenuItem(
+                            value: u,
+                            child: Text(c.isRecipe && u == Unit.unidad ? 'receta' : u.symbol)),
+                    ],
+                    onChanged: (u) => setState(() => c.unit = u ?? c.unit),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Quitar',
+                  onPressed: () => setState(() {
+                    _components.remove(c);
+                    _removed.add(c);
+                  }),
+                  icon: const Icon(Icons.close, size: 18, color: KekiColors.text2),
+                ),
+              ],
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _components.add(_ComponentDraft())),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Agregar caja, base, chantilly…'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// «Costo $2.500» de una línea de «lleva además», o qué le falta.
+  String? _componentCostText(_ComponentDraft c, AppStore store) {
+    final item = c.build();
+    if (item == null) return null;
+    final cost = componentCost(item, store.recipes, store.ingredients);
+    if (cost != null) return 'Costo ${cop(cost)}';
+    return c.isRecipe
+        ? 'Esa receta no dice cuánto rinde en ${c.unit.plural}: úsala en «receta»'
+        : 'No se puede pasar a la unidad del ingrediente';
   }
 
   /// Grupos de opciones (relleno, cubierta…) con sus opciones.
