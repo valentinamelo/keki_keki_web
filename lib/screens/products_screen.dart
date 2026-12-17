@@ -588,10 +588,11 @@ class _ProductFormState extends State<_ProductForm> {
 
   /// «Lleva además»: ingredientes o recetas en cantidad fija por unidad.
   Widget _componentsEditor(AppStore store) {
+    final labels = store.ingredientLabels();
     final refs = <String, String>{
       for (final r in store.recipeList)
         if (r.id != _recipeId) 'r:${r.id}': '📖 ${r.name}',
-      for (final i in store.ingredientList) 'i:${i.id}': i.name,
+      for (final i in store.ingredientList) 'i:${i.id}': labels[i.id]!,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -702,9 +703,10 @@ class _ProductFormState extends State<_ProductForm> {
 
   /// Grupos de opciones (relleno, cubierta…) con sus opciones.
   Widget _optionsEditor(AppStore store) {
+    final labels = store.ingredientLabels();
     final refs = <String, String>{
       for (final r in store.recipeList) 'r:${r.id}': '📖 ${r.name}',
-      for (final i in store.ingredientList) 'i:${i.id}': i.name,
+      for (final i in store.ingredientList) 'i:${i.id}': labels[i.id]!,
     };
     final others = store.productList
         .where((p) => p.id != _id && p.optionGroups.isNotEmpty)

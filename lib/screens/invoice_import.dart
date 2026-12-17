@@ -444,6 +444,7 @@ class _InvoiceReviewState extends State<_InvoiceReview> {
   }
 
   Widget _rowCard(_Row r, List<Ingredient> ingredients, Map<String, Ingredient> byId) {
+    final labels = StoreScope.of(context).ingredientLabels();
     final ing = byId[r.ingredientId];
     final entry = _entry(r, ing);
     final amount = int.tryParse(r.amount.text) ?? 0;
@@ -534,7 +535,9 @@ class _InvoiceReviewState extends State<_InvoiceReview> {
                         const DropdownMenuItem<String?>(
                             value: '_crear', child: Text('➕ Crear ingrediente…')),
                         for (final i in ingredients)
-                          DropdownMenuItem<String?>(value: i.id, child: Text(i.name)),
+                          DropdownMenuItem<String?>(
+                              value: i.id,
+                              child: Text(labels[i.id]!, overflow: TextOverflow.ellipsis)),
                       ],
                       onChanged: (id) {
                         if (id == '_crear') {

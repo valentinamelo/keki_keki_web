@@ -65,7 +65,9 @@ computador, con los datos en Firebase sincronizados en tiempo real.
   cantidad, unidad, precio, dónde comprar, `preferred`). `Ingredient.unitCost` es
   el costo que usan recetas y productos: la presentación preferida, si no la más
   barata por unidad, y sin presentaciones `costPerUnit` (última compra). Usar
-  siempre `unitCost` para calcular, no `costPerUnit`.
+  siempre `unitCost` para calcular, no `costPerUnit`. Para listar ingredientes
+  en un desplegable usar `store.ingredientLabels()` (id → nombre; si se repite
+  el nombre, con `ingredientDistinction`), no `i.name`.
 - Recetas dentro de recetas: `RecipeItem.recipeId` (JSON `recetaId`; entonces
   `ingredientId` va vacío). En `unidad` son recetas completas; en peso o volumen
   se dividen por `Recipe.yieldQty`/`yieldUnit` (JSON `rindeCantidad`/`rindeUnidad`)

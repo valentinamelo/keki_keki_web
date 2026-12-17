@@ -6,6 +6,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/format.dart';
+import '../core/units.dart';
 import '../logic/costing.dart';
 import '../logic/invoice.dart';
 import '../models/models.dart';
@@ -188,6 +190,45 @@ class AppStore extends ChangeNotifier {
 
   List<Ingredient> get ingredientList => ingredients.values.toList()
     ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  /// Ids de los ingredientes que se llaman igual que otro (sin contar
+  /// mayúsculas, tildes ni espacios de más): «Margarina» y «margarina ».
+  Set<String> get repeatedIngredientIds {
+    final byName = <String, List<String>>{};
+    for (final i in ingredients.values) {
+      byName.putIfAbsent(normalize(i.name), () => []).add(i.id);
+    }
+    return {
+      for (final ids in byName.values)
+        if (ids.length > 1) ...ids,
+    };
+  }
+
+  /// Lo que distingue a un ingrediente de otro con el mismo nombre: marca y
+  /// tamaño de su presentación (o dónde se compra), categoría, unidad y stock.
+  String ingredientDistinction(Ingredient i) {
+    final p = i.costPresentation;
+    return [
+      if (p != null)
+        [if (p.brand.isNotEmpty) p.brand, '${number(p.qty)} ${p.unit.symbol}'].join(' ')
+      else if (i.supplier.isNotEmpty)
+        i.supplier,
+      if (i.category.isNotEmpty) i.category,
+      'en ${i.unit.symbol}',
+      'hay ${friendlyQty(i.stock, i.unit)}',
+    ].join(' · ');
+  }
+
+  /// Nombre de cada ingrediente para escogerlo en una lista (id → texto). Si
+  /// hay otro con el mismo nombre, va con lo que lo distingue entre paréntesis:
+  /// «Margarina (Astra 500 g · Grasas y aceites · en g · hay 2 kg)».
+  Map<String, String> ingredientLabels() {
+    final repeated = repeatedIngredientIds;
+    return {
+      for (final i in ingredients.values)
+        i.id: repeated.contains(i.id) ? '${i.name} (${ingredientDistinction(i)})' : i.name,
+    };
+  }
 
   List<Recipe> get recipeList => recipes.values.toList()
     ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));

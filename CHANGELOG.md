@@ -9,6 +9,11 @@
   reportes y lista de compras en tarjetas (las acciones en «⋮»); formularios con
   los campos uno debajo del otro; cada receta en su propia página y cifras de
   Inicio de a dos. En el computador todo sigue igual.
+- **Ingredientes con el mismo nombre:** al escogerlos en una receta, un producto,
+  una compra o una factura, salen con lo que los distingue (marca y tamaño,
+  categoría, unidad y stock), por ejemplo «Margarina (Astra 500 g · Grasas y
+  aceites · en g · hay 2 kg)». En la lista de Ingredientes llevan la etiqueta
+  «Nombre repetido».
 
 ## v1.3.0 — 2026-12-17
 

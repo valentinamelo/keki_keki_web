@@ -568,6 +568,8 @@ class _RecipeFormState extends State<_RecipeForm> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final ingredients = store.ingredientList;
+    // Los que se llaman igual que otro van con lo que los distingue.
+    final labels = store.ingredientLabels();
     final selfId = _r?.id;
     // Recetas que se pueden usar dentro: ni esta ni las que ya la contienen.
     final usable = [
@@ -681,7 +683,9 @@ class _RecipeFormState extends State<_RecipeForm> {
                       decoration: const InputDecoration(labelText: 'Ingrediente o receta'),
                       items: [
                         for (final ing in ingredients)
-                          DropdownMenuItem(value: 'i:${ing.id}', child: Text(ing.name)),
+                          DropdownMenuItem(
+                              value: 'i:${ing.id}',
+                              child: Text(labels[ing.id]!, overflow: TextOverflow.ellipsis)),
                         if (usable.isNotEmpty)
                           const DropdownMenuItem(
                             enabled: false,
