@@ -108,6 +108,20 @@ class _ShoppingDialogState extends State<_ShoppingDialog> {
                   const TableHeader(['Ingrediente', 'Falta', 'Comprar', 'Valor aprox.'],
                       flex: [4, 2, 4, 2]),
                   for (final i in e.value)
+                    if (isCompact(context))
+                      MobileRow(
+                        title: Text(i.ingredient.name),
+                        lines: [
+                          Text(i.buyText,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700, color: KekiColors.text)),
+                          Text('Falta ${friendlyQty(i.missing, i.ingredient.unit)} · hay '
+                              '${friendlyQty(i.ingredient.stock, i.ingredient.unit)}'
+                              '${i.needed > 0 ? ' · pedidos ${friendlyQty(i.needed, i.ingredient.unit)}' : ''}'),
+                        ],
+                        trailing: Text(cop(i.estimate)),
+                      )
+                    else
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       decoration: const BoxDecoration(

@@ -81,46 +81,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (store.orders.isEmpty && store.ingredients.isEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
-            child: SectionCard(
-              child: Row(
-                children: [
-                  const Icon(Icons.lightbulb_outline, color: KekiColors.amber),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text(
-                        'Todavía no hay datos. Puedes empezar a registrar tus '
-                        'ingredientes y recetas, o cargar datos de ejemplo para '
-                        'ver cómo funciona.'),
-                  ),
-                  TextButton(
-                    onPressed: () => ShellNav.goTo(context, Section.ajustes),
-                    child: const Text('Ir a Ajustes'),
-                  ),
-                ],
+            child: _Notice(
+              icon: const Icon(Icons.lightbulb_outline, color: KekiColors.amber),
+              text: const Text(
+                  'Todavía no hay datos. Puedes empezar a registrar tus '
+                  'ingredientes y recetas, o cargar datos de ejemplo para '
+                  'ver cómo funciona.'),
+              action: TextButton(
+                onPressed: () => ShellNav.goTo(context, Section.ajustes),
+                child: const Text('Ir a Ajustes'),
               ),
             ),
           ),
         if (store.backupDue())
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
-            child: SectionCard(
-              child: Row(
-                children: [
-                  const Icon(Icons.cloud_download_outlined, color: KekiColors.red),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                        '${backupStatus(store.lastBackup)} Lo que se borra por error '
-                        'se borra en todos tus dispositivos: descarga una copia y '
-                        'guárdala en Drive o en una memoria.'),
-                  ),
-                  const SizedBox(width: 12),
-                  FilledButton.icon(
-                    onPressed: () => downloadBackup(context),
-                    icon: const Icon(Icons.download),
-                    label: const Text('Descargar respaldo'),
-                  ),
-                ],
+            child: _Notice(
+              icon: const Icon(Icons.cloud_download_outlined, color: KekiColors.red),
+              text: Text(
+                  '${backupStatus(store.lastBackup)} Lo que se borra por error '
+                  'se borra en todos tus dispositivos: descarga una copia y '
+                  'guárdala en Drive o en una memoria.'),
+              action: FilledButton.icon(
+                onPressed: () => downloadBackup(context),
+                icon: const Icon(Icons.download),
+                label: const Text('Descargar respaldo'),
               ),
             ),
           ),
@@ -272,6 +257,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
           );
         }),
       ],
+    );
+  }
+}
+
+/// Aviso con ícono, texto y un botón (en el celular, el botón va debajo).
+class _Notice extends StatelessWidget {
+  const _Notice({required this.icon, required this.text, required this.action});
+
+  final Widget icon;
+  final Widget text;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) {
+    final message = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [icon, const SizedBox(width: 12), Expanded(child: text)],
+    );
+    return SectionCard(
+      child: isCompact(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [message, const SizedBox(height: 10), action],
+            )
+          : Row(
+              children: [Expanded(child: message), const SizedBox(width: 12), action],
+            ),
     );
   }
 }

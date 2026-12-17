@@ -1,4 +1,5 @@
-// Estructura del panel: menú lateral con las secciones y el contenido.
+// Estructura del panel: menú lateral con las secciones y el contenido. En el
+// celular el menú va abajo (las secciones más usadas y «Más»).
 
 import 'package:flutter/material.dart';
 
@@ -55,8 +56,47 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
+/// Secciones que se ven en la barra de abajo en el celular; las demás
+/// están en «Más».
+const List<Section> kPhoneSections = [
+  Section.inicio,
+  Section.pedidos,
+  Section.produccion,
+  Section.inventario,
+];
+
 class _ShellState extends State<Shell> {
   Section _section = Section.inicio;
+
+  void _go(Section s) => setState(() => _section = s);
+
+  /// Hoja con todas las secciones (celular).
+  Future<void> _more(Widget Function(Section, Widget) badge) => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (sheet) => SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final s in Section.values)
+                  if (!kPhoneSections.contains(s))
+                    ListTile(
+                      leading: badge(s, Icon(s == _section ? s.selectedIcon : s.icon)),
+                      title: Text(s.label),
+                      selected: s == _section,
+                      selectedTileColor: KekiColors.blueTint,
+                      onTap: () {
+                        Navigator.pop(sheet);
+                        _go(s);
+                      },
+                    ),
+              ],
+            ),
+          ),
+        ),
+      );
 
   Widget _page() => switch (_section) {
         Section.inicio => const DashboardScreen(),
@@ -87,8 +127,41 @@ class _ShellState extends State<Shell> {
       return n == 0 ? icon : Badge(label: Text('$n'), child: icon);
     }
 
+    final body = store.loaded
+        ? KeyedSubtree(key: ValueKey(_section), child: _page())
+        : const Center(child: CircularProgressIndicator());
+
+    if (isCompact(context)) {
+      final i = kPhoneSections.indexOf(_section);
+      return ShellNav(
+        go: _go,
+        child: Scaffold(
+          body: SafeArea(bottom: false, child: body),
+          bottomNavigationBar: NavigationBar(
+            height: 66,
+            backgroundColor: Colors.white,
+            selectedIndex: i < 0 ? kPhoneSections.length : i,
+            onDestinationSelected: (n) =>
+                n < kPhoneSections.length ? _go(kPhoneSections[n]) : _more(badge),
+            destinations: [
+              for (final s in kPhoneSections)
+                NavigationDestination(
+                  icon: badge(s, Icon(s.icon)),
+                  selectedIcon: badge(s, Icon(s.selectedIcon)),
+                  label: s.label,
+                ),
+              NavigationDestination(
+                icon: const Icon(Icons.menu),
+                label: i < 0 ? _section.label : 'Más',
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return ShellNav(
-      go: (s) => setState(() => _section = s),
+      go: _go,
       child: Scaffold(
         body: Row(
           children: [
@@ -97,8 +170,7 @@ class _ShellState extends State<Shell> {
               minExtendedWidth: 220,
               backgroundColor: Colors.white,
               selectedIndex: _section.index,
-              onDestinationSelected: (i) =>
-                  setState(() => _section = Section.values[i]),
+              onDestinationSelected: (i) => _go(Section.values[i]),
               leading: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 18, 8, 18),
                 child: Row(
@@ -135,11 +207,7 @@ class _ShellState extends State<Shell> {
               ],
             ),
             const VerticalDivider(width: 1, color: KekiColors.border),
-            Expanded(
-              child: store.loaded
-                  ? KeyedSubtree(key: ValueKey(_section), child: _page())
-                  : const Center(child: CircularProgressIndicator()),
-            ),
+            Expanded(child: body),
           ],
         ),
       ),

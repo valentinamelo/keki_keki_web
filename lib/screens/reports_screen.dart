@@ -181,6 +181,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 }
 
+Color _marginColor(double? m) => m == null
+    ? KekiColors.text2
+    : m >= 0.5
+        ? KekiColors.green
+        : m >= 0.3
+            ? KekiColors.amber
+            : KekiColors.red;
+
 /// Tabla por producto con una barra de la ganancia.
 class _ProductsCard extends StatelessWidget {
   const _ProductsCard({required this.report});
@@ -201,6 +209,34 @@ class _ProductsCard extends StatelessWidget {
             flex: [5, 1, 2, 2, 3, 1],
           ),
           for (final p in report.products)
+            if (isCompact(context))
+              MobileRow(
+                title: Text(p.name),
+                lines: [
+                  Text('${p.units} unid. · ventas ${cop(p.revenue)} · costo '
+                      '${p.cost == null ? '—' : cop(p.cost!)}'),
+                  Text.rich(TextSpan(children: [
+                    const TextSpan(text: 'Ganancia '),
+                    TextSpan(
+                      text: p.profit == null ? '—' : cop(p.profit!),
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: (p.profit ?? 0) < 0 ? KekiColors.red : KekiColors.text),
+                    ),
+                  ])),
+                ],
+                trailing: Text(
+                  p.margin == null ? '—' : '${(p.margin! * 100).round()} %',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: _marginColor(p.margin)),
+                ),
+                bottom: _Bar(
+                  fraction: maxProfit <= 0 || p.profit == null
+                      ? 0
+                      : (p.profit! / maxProfit).clamp(0, 1).toDouble(),
+                  color: KekiColors.blue,
+                ),
+              )
+            else
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: const BoxDecoration(
@@ -249,15 +285,7 @@ class _ProductsCard extends StatelessWidget {
                     child: Text(
                       p.margin == null ? '—' : '${(p.margin! * 100).round()} %',
                       style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: p.margin == null
-                            ? KekiColors.text2
-                            : p.margin! >= 0.5
-                                ? KekiColors.green
-                                : p.margin! >= 0.3
-                                    ? KekiColors.amber
-                                    : KekiColors.red,
-                      ),
+                          fontWeight: FontWeight.w700, color: _marginColor(p.margin)),
                     ),
                   ),
                 ],

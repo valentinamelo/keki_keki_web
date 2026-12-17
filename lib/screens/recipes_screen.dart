@@ -55,7 +55,9 @@ class _RecipesScreenState extends State<RecipesScreen> {
             ListTile(
               selected: r.id == selected?.id,
               selectedTileColor: KekiColors.blueTint,
-              onTap: () => setState(() => _selected = r.id),
+              onTap: () => isCompact(context)
+                  ? showRecipePage(context, r.id)
+                  : setState(() => _selected = r.id),
               title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text(
                   '${r.portions} porciones · ${cop(store.costOf(r).total)}'),
@@ -107,6 +109,8 @@ class _RecipesScreenState extends State<RecipesScreen> {
                     recipe: selected,
                     onOpenRecipe: (id) => setState(() => _selected = id),
                   );
+            // En el celular, la lista; cada receta se abre en su propia página.
+            if (isCompact(context)) return listPane;
             if (c.maxWidth < 900) {
               return Column(children: [listPane, const SizedBox(height: 16), detail]);
             }
@@ -123,6 +127,29 @@ class _RecipesScreenState extends State<RecipesScreen> {
     );
   }
 }
+
+/// Abre una receta en una página aparte (celular).
+Future<void> showRecipePage(BuildContext context, String recipeId) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (context) {
+        final r = StoreScope.of(context).recipes[recipeId];
+        return Scaffold(
+          appBar: AppBar(title: Text(r?.name ?? 'Receta')),
+          body: r == null
+              ? const Center(child: Text('Esta receta ya no existe.'))
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+                  children: [
+                    RecipeView(
+                      key: ValueKey(r.id),
+                      recipe: r,
+                      onOpenRecipe: (id) => showRecipePage(context, id),
+                    ),
+                  ],
+                ),
+        );
+      },
+    ));
 
 /// Receta con su calculadora de porciones, conversión y costo.
 class RecipeView extends StatefulWidget {
@@ -560,79 +587,73 @@ class _RecipeFormState extends State<_RecipeForm> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextFormField(
-                    controller: _name,
-                    autofocus: _r == null,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(labelText: 'Nombre'),
-                    validator: (v) => (v ?? '').trim().isEmpty ? 'Escribe el nombre' : null,
+            FieldRow([
+              FieldCell(
+                TextFormField(
+                  controller: _name,
+                  autofocus: _r == null,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(labelText: 'Nombre'),
+                  validator: (v) => (v ?? '').trim().isEmpty ? 'Escribe el nombre' : null,
+                ),
+                flex: 3,
+              ),
+              FieldCell(
+                TextFormField(
+                  controller: _portions,
+                  decoration: const InputDecoration(labelText: 'Rinde (porciones)'),
+                  validator: (v) =>
+                      (int.tryParse(v?.trim() ?? '') ?? 0) <= 0 ? 'Número entero' : null,
+                ),
+                width: 120,
+                half: true,
+              ),
+              FieldCell(
+                TextFormField(
+                  controller: _yield,
+                  decoration: const InputDecoration(
+                    labelText: 'Rendimiento (opcional)',
+                    hintText: 'Molde de 22 cm',
                   ),
                 ),
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: 120,
-                  child: TextFormField(
-                    controller: _portions,
-                    decoration: const InputDecoration(labelText: 'Rinde (porciones)'),
-                    validator: (v) => (int.tryParse(v?.trim() ?? '') ?? 0) <= 0
-                        ? 'Número entero'
-                        : null,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: TextFormField(
-                    controller: _yield,
-                    decoration: const InputDecoration(
-                        labelText: 'Rendimiento (opcional)', hintText: 'Molde de 22 cm'),
-                  ),
-                ),
-              ],
-            ),
+                flex: 2,
+                half: true,
+              ),
+            ], crossAxisAlignment: CrossAxisAlignment.center),
             const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 160,
-                  child: TextFormField(
-                    controller: _yieldQty,
-                    decoration: const InputDecoration(labelText: 'Rinde en peso/volumen'),
+            FieldRow([
+              FieldCell(
+                TextFormField(
+                  controller: _yieldQty,
+                  decoration: const InputDecoration(labelText: 'Rinde en peso/volumen'),
+                ),
+                width: 160,
+              ),
+              FieldCell(
+                DropdownButtonFormField<Unit>(
+                  isExpanded: true,
+                  initialValue: _yieldUnit,
+                  decoration: const InputDecoration(labelText: 'Unidad'),
+                  items: [
+                    for (final u in Unit.values)
+                      if (u.dimension == Dimension.masa || u.dimension == Dimension.volumen)
+                        DropdownMenuItem(value: u, child: Text(u.symbol)),
+                  ],
+                  onChanged: (u) => setState(() => _yieldUnit = u ?? _yieldUnit),
+                ),
+                width: 100,
+              ),
+              FieldCell(
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Opcional. Ej.: el chantilly rinde 250 g. Sirve para usar esta '
+                    'receta dentro de otras en gramos (si no, se usa en recetas completas).',
+                    style: TextStyle(fontSize: 12, color: KekiColors.text2),
                   ),
                 ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 100,
-                  child: DropdownButtonFormField<Unit>(
-                    isExpanded: true,
-                    initialValue: _yieldUnit,
-                    decoration: const InputDecoration(labelText: 'Unidad'),
-                    items: [
-                      for (final u in Unit.values)
-                        if (u.dimension == Dimension.masa || u.dimension == Dimension.volumen)
-                          DropdownMenuItem(value: u, child: Text(u.symbol)),
-                    ],
-                    onChanged: (u) => setState(() => _yieldUnit = u ?? _yieldUnit),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Opcional. Ej.: el chantilly rinde 250 g. Sirve para usar esta '
-                      'receta dentro de otras en gramos (si no, se usa en recetas completas).',
-                      style: TextStyle(fontSize: 12, color: KekiColors.text2),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ]),
             const SizedBox(height: 16),
             Row(
               children: [
@@ -652,101 +673,104 @@ class _RecipeFormState extends State<_RecipeForm> {
               Padding(
                 key: ObjectKey(_items[i]),
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      flex: 4,
-                      child: DropdownButtonFormField<String>(
-                        initialValue:
-                            refs.contains(_items[i].ref) ? _items[i].ref : null,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Ingrediente o receta'),
-                        items: [
-                          for (final ing in ingredients)
-                            DropdownMenuItem(value: 'i:${ing.id}', child: Text(ing.name)),
-                          if (usable.isNotEmpty)
-                            const DropdownMenuItem(
-                              enabled: false,
-                              value: '_recetas',
-                              child: Text('— Recetas —',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w700, color: KekiColors.text2)),
-                            ),
-                          for (final r in usable)
-                            DropdownMenuItem(
-                              value: 'r:${r.id}',
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.menu_book_outlined,
-                                      size: 16, color: KekiColors.blueDeep),
-                                  const SizedBox(width: 6),
-                                  Flexible(child: Text(r.name, overflow: TextOverflow.ellipsis)),
-                                ],
+                child: FieldRow([
+                  FieldCell(
+                    DropdownButtonFormField<String>(
+                      initialValue: refs.contains(_items[i].ref) ? _items[i].ref : null,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Ingrediente o receta'),
+                      items: [
+                        for (final ing in ingredients)
+                          DropdownMenuItem(value: 'i:${ing.id}', child: Text(ing.name)),
+                        if (usable.isNotEmpty)
+                          const DropdownMenuItem(
+                            enabled: false,
+                            value: '_recetas',
+                            child: Text(
+                              '— Recetas —',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: KekiColors.text2,
                               ),
                             ),
-                        ],
-                        onChanged: (ref) => setState(() {
-                          _items[i].ref = ref;
-                          if (_items[i].isRecipe) {
-                            // Por defecto, en lo que rinde o en recetas completas.
-                            final sub = store.recipes[_items[i].id];
-                            _items[i].unit =
-                                sub != null && sub.yieldQty > 0 ? sub.yieldUnit : Unit.unidad;
-                            return;
-                          }
-                          final ing = store.ingredients[_items[i].id];
-                          // Por defecto, la misma familia de unidad del inventario.
-                          if (ing != null &&
-                              ing.toStockUnit(1, _items[i].unit) == null) {
-                            _items[i].unit = ing.unit == Unit.kg
-                                ? Unit.g
-                                : ing.unit == Unit.l
-                                    ? Unit.ml
-                                    : ing.unit;
-                          }
-                        }),
-                      ),
+                          ),
+                        for (final r in usable)
+                          DropdownMenuItem(
+                            value: 'r:${r.id}',
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.menu_book_outlined,
+                                  size: 16,
+                                  color: KekiColors.blueDeep,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(child: Text(r.name, overflow: TextOverflow.ellipsis)),
+                              ],
+                            ),
+                          ),
+                      ],
+                      onChanged: (ref) => setState(() {
+                        _items[i].ref = ref;
+                        if (_items[i].isRecipe) {
+                          // Por defecto, en lo que rinde o en recetas completas.
+                          final sub = store.recipes[_items[i].id];
+                          _items[i].unit = sub != null && sub.yieldQty > 0
+                              ? sub.yieldUnit
+                              : Unit.unidad;
+                          return;
+                        }
+                        final ing = store.ingredients[_items[i].id];
+                        // Por defecto, la misma familia de unidad del inventario.
+                        if (ing != null && ing.toStockUnit(1, _items[i].unit) == null) {
+                          _items[i].unit = ing.unit == Unit.kg
+                              ? Unit.g
+                              : ing.unit == Unit.l
+                              ? Unit.ml
+                              : ing.unit;
+                        }
+                      }),
                     ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 100,
-                      child: TextFormField(
-                        controller: _items[i].qty,
-                        decoration: const InputDecoration(labelText: 'Cantidad'),
-                      ),
+                    flex: 4,
+                  ),
+                  FieldCell(
+                    TextFormField(
+                      controller: _items[i].qty,
+                      decoration: const InputDecoration(labelText: 'Cantidad'),
                     ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 120,
-                      child: DropdownButtonFormField<Unit>(
-                        // Se redibuja al elegir una receta (cambia la unidad).
-                        key: ValueKey('${_items[i].ref}-${_items[i].unit}'),
-                        isExpanded: true,
-                        initialValue: _items[i].unit,
-                        decoration: const InputDecoration(labelText: 'Unidad'),
-                        items: [
-                          for (final u in Unit.values)
-                            DropdownMenuItem(
-                                value: u,
-                                child: Text(_items[i].isRecipe && u == Unit.unidad
-                                    ? 'receta'
-                                    : u.symbol)),
-                        ],
-                        onChanged: (u) => setState(() => _items[i].unit = u ?? Unit.g),
-                      ),
+                    width: 100,
+                  ),
+                  FieldCell(
+                    DropdownButtonFormField<Unit>(
+                      // Se redibuja al elegir una receta (cambia la unidad).
+                      key: ValueKey('${_items[i].ref}-${_items[i].unit}'),
+                      isExpanded: true,
+                      initialValue: _items[i].unit,
+                      decoration: const InputDecoration(labelText: 'Unidad'),
+                      items: [
+                        for (final u in Unit.values)
+                          DropdownMenuItem(
+                            value: u,
+                            child: Text(
+                              _items[i].isRecipe && u == Unit.unidad ? 'receta' : u.symbol,
+                            ),
+                          ),
+                      ],
+                      onChanged: (u) => setState(() => _items[i].unit = u ?? Unit.g),
                     ),
-                    SizedBox(
-                      width: 40,
-                      child: Builder(builder: (context) {
+                    width: 120,
+                  ),
+                  FieldCell(
+                    Builder(
+                      builder: (context) {
                         if (_items[i].isRecipe) {
                           final sub = store.recipes[_items[i].id];
-                          if (sub == null ||
-                              recipeBatches(sub, 1, _items[i].unit) != null) {
+                          if (sub == null || recipeBatches(sub, 1, _items[i].unit) != null) {
                             return const SizedBox();
                           }
                           return Tooltip(
-                            message: '«${sub.name}» no dice cuánto rinde en '
+                            message:
+                                '«${sub.name}» no dice cuánto rinde en '
                                 '${_items[i].unit.plural}. Escríbelo en esa receta, '
                                 'o usa la unidad «receta».',
                             child: const Padding(
@@ -760,7 +784,8 @@ class _RecipeFormState extends State<_RecipeForm> {
                           return const SizedBox();
                         }
                         return Tooltip(
-                          message: 'No se puede pasar ${_items[i].unit.plural} a '
+                          message:
+                              'No se puede pasar ${_items[i].unit.plural} a '
                               '${ing.unit.plural}. Agrega «gramos por taza» a '
                               '${ing.name} en Ingredientes.',
                           child: const Padding(
@@ -768,15 +793,19 @@ class _RecipeFormState extends State<_RecipeForm> {
                             child: Icon(Icons.warning_amber, color: KekiColors.amber),
                           ),
                         );
-                      }),
+                      },
                     ),
+                    width: 40,
+                  ),
+                  FieldCell(
                     IconButton(
                       tooltip: 'Quitar',
                       onPressed: () => setState(() => _items.removeAt(i).qty.dispose()),
                       icon: const Icon(Icons.close),
                     ),
-                  ],
-                ),
+                    fit: true,
+                  ),
+                ]),
               ),
             Align(
               alignment: Alignment.centerLeft,

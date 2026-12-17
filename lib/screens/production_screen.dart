@@ -175,6 +175,21 @@ class _NeedRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final u = ingredient.unit;
     final missing = pending - ingredient.stock;
+    final missingText = missing > 0
+        ? Text(friendlyQty(missing, u),
+            style: const TextStyle(color: KekiColors.red, fontWeight: FontWeight.w700))
+        : const Text('Alcanza ✓', style: TextStyle(color: KekiColors.green));
+    if (isCompact(context)) {
+      return MobileRow(
+        title: Text(ingredient.name),
+        lines: [
+          Text('Necesario ${friendlyQty(needed, u)}'
+              '${pending > 0 ? ' · por descontar ${friendlyQty(pending, u)}' : ''}'),
+          Text('En stock ${friendlyQty(ingredient.stock, u)}'),
+        ],
+        trailing: missingText,
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: const BoxDecoration(
@@ -186,15 +201,7 @@ class _NeedRow extends StatelessWidget {
           Expanded(flex: 2, child: Text(friendlyQty(needed, u))),
           Expanded(flex: 2, child: Text(pending > 0 ? friendlyQty(pending, u) : '—')),
           Expanded(flex: 2, child: Text(friendlyQty(ingredient.stock, u))),
-          Expanded(
-            flex: 2,
-            child: missing > 0
-                ? Text(friendlyQty(missing, u),
-                    style: const TextStyle(
-                        color: KekiColors.red, fontWeight: FontWeight.w700))
-                : const Text('Alcanza ✓',
-                    style: TextStyle(color: KekiColors.green)),
-          ),
+          Expanded(flex: 2, child: missingText),
         ],
       ),
     );
@@ -224,9 +231,10 @@ class _ComandaCard extends StatelessWidget {
                   Text('#${o.number}',
                       style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                   const SizedBox(width: 8),
-                  Text(clock(o.dueAt),
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                  const Spacer(),
+                  Expanded(
+                    child: Text(clock(o.dueAt),
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ),
                   StatusChip(o.status),
                 ],
               ),

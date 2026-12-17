@@ -153,7 +153,28 @@ class _CashScreenState extends State<CashScreen> {
                       onTap: () => showOrderDetail(context, o.id),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
+                        child: isCompact(context)
+                            ? Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '#${o.number} · ${o.client}'
+                                          '${o.status == OrderStatus.cancelado ? ' (cancelado)' : ''}',
+                                        ),
+                                        Text('${clock(p.date)} · ${p.method.label}',
+                                            style: const TextStyle(
+                                                fontSize: 12.5, color: KekiColors.text2)),
+                                      ],
+                                    ),
+                                  ),
+                                  Text(cop(p.amount),
+                                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                                ],
+                              )
+                            : Row(
                           children: [
                             SizedBox(
                                 width: 80,

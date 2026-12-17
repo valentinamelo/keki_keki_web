@@ -128,4 +128,17 @@ computador, con los datos en Firebase sincronizados en tiempo real.
   datos reales de la nube.
 - Antes de dar algo por terminado: `flutter analyze` sin avisos y `flutter test` en
   verde. Si se agregan pantallas o formularios, sumarlos al recorrido de
-  `test/app_test.dart`.
+  `test/app_test.dart` y al de celular `test/phone_test.dart`.
+
+## Celular (responsive)
+
+- `isCompact(context)` (ancho < `kCompactWidth` = 700) en `widgets/common.dart`.
+  En el celular `Shell` usa `NavigationBar` abajo (`kPhoneSections` + «Más»,
+  una hoja con las demás) en vez de `NavigationRail`.
+- Tablas: `TableHeader` desaparece y cada fila devuelve un `MobileRow` (título,
+  líneas, `trailing`, `bottom` y acciones `RowAction` en el menú «⋮»).
+- Formularios: `FieldRow([FieldCell(..., flex/width/half/fit)])` en vez de `Row`
+  con campos: en el computador es una fila; en el celular cada campo va a lo
+  ancho, salvo los de `width`, `half` o `fit`, que se juntan si caben.
+- Recetas en el celular: lista, y cada receta en su página (`showRecipePage`).
+- Los diálogos usan casi toda la pantalla (tema en `KekiAdminApp.builder`).

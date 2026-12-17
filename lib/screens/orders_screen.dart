@@ -91,6 +91,23 @@ class _OrdersScreenState extends State<OrdersScreen> {
         .where((o) => o.status != OrderStatus.cancelado)
         .fold(0, (s, o) => s + o.balance);
 
+    final dateFilter = DropdownButtonFormField<_DateFilter>(
+      initialValue: _date,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Fecha de entrega'),
+      items: [
+        for (final f in _DateFilter.values) DropdownMenuItem(value: f, child: Text(f.label)),
+      ],
+      onChanged: (f) => setState(() => _date = f ?? _date),
+    );
+    final search = TextField(
+      decoration: const InputDecoration(
+        prefixIcon: Icon(Icons.search),
+        hintText: 'Buscar por cliente, celular, número o producto',
+      ),
+      onChanged: (v) => setState(() => _query = v),
+    );
+
     return PageBody(
       title: 'Pedidos',
       subtitle: '${list.length} pedidos · total ${cop(total)} · por cobrar ${cop(balance)}',
@@ -116,33 +133,16 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ],
         ),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            SizedBox(
-              width: 220,
-              child: DropdownButtonFormField<_DateFilter>(
-                initialValue: _date,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Fecha de entrega'),
-                items: [
-                  for (final f in _DateFilter.values)
-                    DropdownMenuItem(value: f, child: Text(f.label)),
-                ],
-                onChanged: (f) => setState(() => _date = f ?? _date),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Buscar por cliente, celular, número o producto',
-                ),
-                onChanged: (v) => setState(() => _query = v),
-              ),
-            ),
-          ],
-        ),
+        if (isCompact(context))
+          Column(children: [dateFilter, const SizedBox(height: 10), search])
+        else
+          Row(
+            children: [
+              SizedBox(width: 220, child: dateFilter),
+              const SizedBox(width: 10),
+              Expanded(child: search),
+            ],
+          ),
         const SizedBox(height: 14),
         Card(
           child: list.isEmpty
@@ -182,6 +182,45 @@ class _OrderRow extends StatelessWidget {
     final o = order;
     final late = o.status.isOpen && o.dueAt.isBefore(now);
     final next = o.status.next;
+    final canAdvance = next != null && o.status != OrderStatus.cancelado;
+    if (isCompact(context)) {
+      return MobileRow(
+        onTap: () => showOrderDetail(context, o.id),
+        title: Text('#${o.number} · ${o.client}', maxLines: 1, overflow: TextOverflow.ellipsis),
+        lines: [
+          Text(
+            '${relativeDay(o.dueAt)} · ${shortDate(o.dueAt)} · ${clock(o.dueAt)} · '
+            '${o.delivery ? 'Domicilio' : 'Recoge'}',
+            style: TextStyle(
+                color: late ? KekiColors.red : null,
+                fontWeight: late ? FontWeight.w600 : null),
+          ),
+          Text(o.items.map((i) => '${i.qty}× ${i.name}').join(', '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: KekiColors.text, fontSize: 13.5)),
+          Text.rich(TextSpan(children: [
+            TextSpan(text: 'Total ${cop(o.total)} · '),
+            TextSpan(
+              text: o.paid ? 'Pagado' : 'Saldo ${cop(o.balance)}',
+              style: TextStyle(
+                  color: o.paid ? KekiColors.green : KekiColors.text,
+                  fontWeight: FontWeight.w600),
+            ),
+          ])),
+        ],
+        trailing: StatusChip(o.status),
+        bottom: canAdvance
+            ? FilledButton.tonal(
+                onPressed: () => StoreScope.read(context).setOrderStatus(o, next),
+                child: Text(next.actionLabel),
+              )
+            : null,
+        actions: [
+          RowAction('Imprimir comanda', Icons.print_outlined, () => printComanda(context, o)),
+        ],
+      );
+    }
     return InkWell(
       onTap: () => showOrderDetail(context, o.id),
       child: Container(
@@ -252,7 +291,7 @@ class _OrderRow extends StatelessWidget {
                     onPressed: () => printComanda(context, o),
                     icon: const Icon(Icons.print_outlined, size: 20),
                   ),
-                  if (next != null && o.status != OrderStatus.cancelado)
+                  if (canAdvance)
                     Flexible(
                       child: Tooltip(
                         message: 'Marcar como ${next.label}',

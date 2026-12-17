@@ -20,6 +20,10 @@ conviene «Agregar a la pantalla de inicio» para abrirlo como una app.
 - Si Firebase rechaza un cambio (por ejemplo, una cuenta sin permiso), sale un
   aviso en rojo.
 - **Ajustes › Cuenta › Cerrar sesión** para salir en ese dispositivo.
+- **En el celular** el menú va abajo (Inicio, Pedidos, Producción, Ingredientes y
+  «Más» para las demás secciones), las tablas se ven como tarjetas con sus
+  acciones en el botón «⋮», los formularios acomodan los campos uno debajo del
+  otro y cada receta se abre en su propia página.
 
 ### Publicar una versión nueva
 
@@ -183,10 +187,11 @@ test/
   options_test.dart         Opciones de producto: costo, inventario y guardado
   invoice_test.dart         Facturas: XML, fotos, tamaños, sugerencias y registro
   cloud_test.dart           Nube: dos dispositivos sincronizados, respaldo, inicio de sesión
+  phone_test.dart           Celular: menú abajo, tarjetas y formularios sin desbordes
   app_test.dart             Recorrido por todas las secciones y formularios
 ```
 
-Pruebas: `flutter test` (68 pruebas; Firestore simulado con
+Pruebas: `flutter test` (69 pruebas; Firestore simulado con
 `fake_cloud_firestore`). Análisis: `flutter analyze`.
 
 ## Versiones
