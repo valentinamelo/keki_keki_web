@@ -183,6 +183,19 @@ class _KekiAdminAppState extends State<KekiAdminApp> {
         debugShowCheckedModeBanner: false,
         theme: buildKekiTheme(),
         scaffoldMessengerKey: _messenger,
+        // En el celular los diálogos usan casi toda la pantalla.
+        builder: (context, child) {
+          if (!isCompact(context)) return child!;
+          final theme = Theme.of(context);
+          return Theme(
+            data: theme.copyWith(
+              dialogTheme: theme.dialogTheme.copyWith(
+                insetPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 18),
+              ),
+            ),
+            child: child!,
+          );
+        },
         home: const Shell(),
       ),
     );

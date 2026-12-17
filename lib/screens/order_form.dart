@@ -236,96 +236,88 @@ class _OrderFormState extends State<_OrderForm> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextFormField(
-                    controller: _client,
-                    autofocus: _o == null,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(labelText: 'Cliente'),
-                    validator: (v) => (v ?? '').trim().isEmpty ? 'Escribe el nombre' : null,
-                  ),
+            FieldRow([
+              FieldCell(
+                TextFormField(
+                  controller: _client,
+                  autofocus: _o == null,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'Cliente'),
+                  validator: (v) => (v ?? '').trim().isEmpty ? 'Escribe el nombre' : null,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: TextFormField(
-                    controller: _phone,
-                    decoration: const InputDecoration(labelText: 'Celular'),
-                  ),
+                flex: 3,
+              ),
+              FieldCell(
+                TextFormField(
+                  controller: _phone,
+                  decoration: const InputDecoration(labelText: 'Celular'),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: DropdownButtonFormField<OrderChannel>(
-                    isExpanded: true,
-                    initialValue: _channel,
-                    decoration: const InputDecoration(labelText: 'Llegó por'),
-                    items: [
-                      for (final c in OrderChannel.values)
-                        DropdownMenuItem(value: c, child: Text(c.label)),
-                    ],
-                    onChanged: (c) => setState(() => _channel = c ?? _channel),
-                  ),
+                flex: 2,
+              ),
+              FieldCell(
+                DropdownButtonFormField<OrderChannel>(
+                  isExpanded: true,
+                  initialValue: _channel,
+                  decoration: const InputDecoration(labelText: 'Llegó por'),
+                  items: [
+                    for (final c in OrderChannel.values)
+                      DropdownMenuItem(value: c, child: Text(c.label)),
+                  ],
+                  onChanged: (c) => setState(() => _channel = c ?? _channel),
                 ),
-              ],
-            ),
+                flex: 2,
+              ),
+            ], crossAxisAlignment: CrossAxisAlignment.center),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _pickDate,
-                    child: IconLabel(Icons.event, 'Entrega: ${shortDate(_due)}'),
-                  ),
+            FieldRow([
+              FieldCell(
+                OutlinedButton(
+                  onPressed: _pickDate,
+                  child: IconLabel(Icons.event, 'Entrega: ${shortDate(_due)}'),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _pickTime,
-                    child: IconLabel(Icons.schedule, 'Hora: ${clock(_due)}'),
-                  ),
+                half: true,
+              ),
+              FieldCell(
+                OutlinedButton(
+                  onPressed: _pickTime,
+                  child: IconLabel(Icons.schedule, 'Hora: ${clock(_due)}'),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: SwitchListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: _delivery,
-                    onChanged: (v) => setState(() => _delivery = v),
-                    title: const Text('Domicilio'),
-                  ),
+                half: true,
+              ),
+              FieldCell(
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: _delivery,
+                  onChanged: (v) => setState(() => _delivery = v),
+                  title: const Text('Domicilio'),
                 ),
-              ],
-            ),
+              ),
+            ], crossAxisAlignment: CrossAxisAlignment.center),
             if (_delivery) ...[
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: TextFormField(
-                      controller: _address,
-                      decoration: const InputDecoration(labelText: 'Dirección'),
-                      validator: (v) => _delivery && (v ?? '').trim().isEmpty
-                          ? 'Escribe la dirección'
-                          : null,
-                    ),
+              FieldRow([
+                FieldCell(
+                  TextFormField(
+                    controller: _address,
+                    decoration: const InputDecoration(labelText: 'Dirección'),
+                    validator: (v) =>
+                        _delivery && (v ?? '').trim().isEmpty ? 'Escribe la dirección' : null,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _fee,
-                      inputFormatters: digits,
-                      decoration: const InputDecoration(
-                          labelText: 'Valor domicilio', prefixText: '\$ '),
-                      onChanged: (_) => setState(() {}),
+                  flex: 3,
+                ),
+                FieldCell(
+                  TextFormField(
+                    controller: _fee,
+                    inputFormatters: digits,
+                    decoration: const InputDecoration(
+                      labelText: 'Valor domicilio',
+                      prefixText: '\$ ',
                     ),
+                    onChanged: (_) => setState(() {}),
                   ),
-                ],
-              ),
+                ),
+              ], crossAxisAlignment: CrossAxisAlignment.center),
             ],
             const SizedBox(height: 18),
             const Text('Productos', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -349,58 +341,54 @@ class _OrderFormState extends State<_OrderForm> {
               ),
             ),
             const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextFormField(
-                    controller: _notes,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                        labelText: 'Notas del pedido (opcional)'),
-                  ),
+            FieldRow([
+              FieldCell(
+                TextFormField(
+                  controller: _notes,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Notas del pedido (opcional)'),
                 ),
-                const SizedBox(width: 10),
-                if (_o == null) ...[
-                  Expanded(
-                    flex: 2,
-                    child: TextFormField(
-                      controller: _deposit,
-                      inputFormatters: digits,
-                      decoration: const InputDecoration(
-                          labelText: 'Abono recibido', prefixText: '\$ '),
-                      onChanged: (_) => setState(() {}),
+                flex: 3,
+              ),
+              if (_o == null) ...[
+                FieldCell(
+                  TextFormField(
+                    controller: _deposit,
+                    inputFormatters: digits,
+                    decoration: const InputDecoration(
+                      labelText: 'Abono recibido',
+                      prefixText: '\$ ',
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  flex: 2,
+                ),
+                FieldCell(
+                  DropdownButtonFormField<PaymentMethod>(
+                    isExpanded: true,
+                    initialValue: _method,
+                    decoration: const InputDecoration(labelText: 'Medio de pago'),
+                    items: [
+                      for (final m in PaymentMethod.values)
+                        DropdownMenuItem(value: m, child: Text(m.label)),
+                    ],
+                    onChanged: (m) => setState(() => _method = m ?? _method),
+                  ),
+                  flex: 2,
+                ),
+              ] else
+                FieldCell(
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      'Pagado: ${cop(_o.deposit)} en ${_o.payments.length} pago(s). '
+                      'Los pagos se registran o se borran en el detalle del pedido.',
+                      style: const TextStyle(fontSize: 12.5, color: KekiColors.text2),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 2,
-                    child: DropdownButtonFormField<PaymentMethod>(
-                      isExpanded: true,
-                      initialValue: _method,
-                      decoration: const InputDecoration(labelText: 'Medio de pago'),
-                      items: [
-                        for (final m in PaymentMethod.values)
-                          DropdownMenuItem(value: m, child: Text(m.label)),
-                      ],
-                      onChanged: (m) => setState(() => _method = m ?? _method),
-                    ),
-                  ),
-                ] else
-                  Expanded(
-                    flex: 4,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        'Pagado: ${cop(_o.deposit)} en ${_o.payments.length} pago(s). '
-                        'Los pagos se registran o se borran en el detalle del pedido.',
-                        style: const TextStyle(fontSize: 12.5, color: KekiColors.text2),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+                  flex: 4,
+                ),
+            ]),
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(12),
@@ -408,14 +396,21 @@ class _OrderFormState extends State<_OrderForm> {
                 color: KekiColors.blueTint,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Row(
+              child: Wrap(
+                spacing: 16,
+                runSpacing: 4,
+                alignment: WrapAlignment.spaceBetween,
                 children: [
-                  Text('Subtotal ${cop(_subtotal)}'),
-                  if (_delivery) Text('  ·  Domicilio ${cop(_feeValue)}'),
-                  const Spacer(),
-                  Text('Total ${cop(_subtotal + _feeValue)}',
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  Text('  ·  Saldo ${cop((_subtotal + _feeValue - _paid).clamp(0, 999999999))}'),
+                  Text('Subtotal ${cop(_subtotal)}'
+                      '${_delivery ? '  ·  Domicilio ${cop(_feeValue)}' : ''}'),
+                  Text.rich(TextSpan(children: [
+                    TextSpan(
+                        text: 'Total ${cop(_subtotal + _feeValue)}',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    TextSpan(
+                        text: '  ·  Saldo '
+                            '${cop((_subtotal + _feeValue - _paid).clamp(0, 999999999))}'),
+                  ])),
                 ],
               ),
             ),
@@ -448,67 +443,59 @@ class _LineEditor extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 4,
-                child: DropdownButtonFormField<String>(
-                  initialValue: known ? line.productId : '_otro',
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Producto'),
-                  items: [
-                    for (final p in products)
-                      DropdownMenuItem(
-                          value: p.id,
-                          child: Text('${p.name} · ${cop(p.price)}',
-                              overflow: TextOverflow.ellipsis)),
-                    const DropdownMenuItem(
-                        value: '_otro', child: Text('Otro (escribir)')),
-                  ],
-                  onChanged: (id) {
-                    if (id == null || id == '_otro') {
-                      line.productId = null;
-                    } else {
-                      final p = products.firstWhere((p) => p.id == id);
-                      line.productId = p.id;
-                      line.name.text = p.name;
-                      line.price.text = '${p.price}';
-                      line.choices.clear();
-                      line.original = const [];
-                    }
-                    onChanged();
-                  },
-                ),
+          FieldRow([
+            FieldCell(
+              DropdownButtonFormField<String>(
+                initialValue: known ? line.productId : '_otro',
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Producto'),
+                items: [
+                  for (final p in products)
+                    DropdownMenuItem(
+                      value: p.id,
+                      child: Text('${p.name} · ${cop(p.price)}', overflow: TextOverflow.ellipsis),
+                    ),
+                  const DropdownMenuItem(value: '_otro', child: Text('Otro (escribir)')),
+                ],
+                onChanged: (id) {
+                  if (id == null || id == '_otro') {
+                    line.productId = null;
+                  } else {
+                    final p = products.firstWhere((p) => p.id == id);
+                    line.productId = p.id;
+                    line.name.text = p.name;
+                    line.price.text = '${p.price}';
+                    line.choices.clear();
+                    line.original = const [];
+                  }
+                  onChanged();
+                },
               ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 70,
-                child: TextFormField(
-                  controller: line.qty,
-                  inputFormatters: digits,
-                  decoration: const InputDecoration(labelText: 'Cant.'),
-                  onChanged: (_) => onChanged(),
-                ),
+              flex: 4,
+            ),
+            FieldCell(
+              TextFormField(
+                controller: line.qty,
+                inputFormatters: digits,
+                decoration: const InputDecoration(labelText: 'Cant.'),
+                onChanged: (_) => onChanged(),
               ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 120,
-                child: TextFormField(
-                  controller: line.price,
-                  inputFormatters: digits,
-                  decoration: const InputDecoration(
-                      labelText: 'Precio c/u', prefixText: '\$ '),
-                  onChanged: (_) => onChanged(),
-                ),
+              width: 70,
+            ),
+            FieldCell(
+              TextFormField(
+                controller: line.price,
+                inputFormatters: digits,
+                decoration: const InputDecoration(labelText: 'Precio c/u', prefixText: '\$ '),
+                onChanged: (_) => onChanged(),
               ),
-              IconButton(
-                tooltip: 'Quitar',
-                onPressed: onRemove,
-                icon: const Icon(Icons.close),
-              ),
-            ],
-          ),
+              width: 120,
+            ),
+            FieldCell(
+              IconButton(tooltip: 'Quitar', onPressed: onRemove, icon: const Icon(Icons.close)),
+              fit: true,
+            ),
+          ]),
           if (products.where((p) => p.id == line.productId).firstOrNull
               case final product? when product.optionGroups.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -557,29 +544,26 @@ class _LineEditor extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 6),
-          Row(
-            children: [
-              if (line.productId == null) ...[
-                Expanded(
-                  flex: 2,
-                  child: TextFormField(
-                    controller: line.name,
-                    decoration: const InputDecoration(labelText: 'Nombre del producto'),
-                  ),
+          FieldRow([
+            if (line.productId == null) ...[
+              FieldCell(
+                TextFormField(
+                  controller: line.name,
+                  decoration: const InputDecoration(labelText: 'Nombre del producto'),
                 ),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                flex: 3,
-                child: TextFormField(
-                  controller: line.notes,
-                  decoration: const InputDecoration(
-                      labelText: 'Personalización (sabor, mensaje, decoración…)'),
+                flex: 2,
+              ),
+            ],
+            FieldCell(
+              TextFormField(
+                controller: line.notes,
+                decoration: const InputDecoration(
+                  labelText: 'Personalización (sabor, mensaje, decoración…)',
                 ),
               ),
-              const SizedBox(width: 48),
-            ],
-          ),
+              flex: 3,
+            ),
+          ], crossAxisAlignment: CrossAxisAlignment.center),
         ],
       ),
     );
@@ -704,13 +688,15 @@ class _OrderDetail extends StatelessWidget {
     }
     final next = o.status.next;
     const label = TextStyle(color: KekiColors.text2, fontSize: 12.5);
+    // Ancho de la columna de títulos (Cliente, Entrega…).
+    final kw = isCompact(context) ? 84.0 : 110.0;
 
     Widget row(String k, String v) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(width: 110, child: Text(k, style: label)),
+              SizedBox(width: kw, child: Text(k, style: label)),
               Expanded(child: Text(v)),
             ],
           ),
@@ -720,10 +706,14 @@ class _OrderDetail extends StatelessWidget {
       titlePadding: const EdgeInsets.fromLTRB(24, 20, 12, 0),
       title: Row(
         children: [
-          Text('Pedido #${o.number}'),
-          const SizedBox(width: 12),
-          StatusChip(o.status),
-          const Spacer(),
+          Expanded(
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [Text('Pedido #${o.number}'), StatusChip(o.status)],
+            ),
+          ),
           IconButton(
             tooltip: 'Cerrar',
             onPressed: () => Navigator.pop(context),
@@ -775,7 +765,7 @@ class _OrderDetail extends StatelessWidget {
               row('Abonado', cop(o.deposit)),
               for (final p in o.payments)
                 Padding(
-                  padding: const EdgeInsets.only(left: 110),
+                  padding: EdgeInsets.only(left: kw),
                   child: Row(
                     children: [
                       Expanded(
@@ -796,7 +786,7 @@ class _OrderDetail extends StatelessWidget {
                 ),
               Row(
                 children: [
-                  const SizedBox(width: 110, child: Text('Saldo', style: label)),
+                  SizedBox(width: kw, child: const Text('Saldo', style: label)),
                   Text(o.paid ? 'Pagado ✓' : cop(o.balance),
                       style: TextStyle(
                           fontWeight: FontWeight.w700,

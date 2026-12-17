@@ -1,5 +1,15 @@
 # Cambios
 
+## Sin publicar
+
+**Nuevo**
+
+- **Se ve bien en el celular:** menú abajo con las secciones más usadas y «Más»
+  para las demás; pedidos, productos, ingredientes, gastos, producción, caja,
+  reportes y lista de compras en tarjetas (las acciones en «⋮»); formularios con
+  los campos uno debajo del otro; cada receta en su propia página y cifras de
+  Inicio de a dos. En el computador todo sigue igual.
+
 ## v1.3.0 — 2026-12-17
 
 **Nuevo**

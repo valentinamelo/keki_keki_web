@@ -102,6 +102,36 @@ class _ProductRow extends StatelessWidget {
     final detail = store.costDetailOf(p);
     final cost = detail?.total;
     final m = margin(p.price, cost);
+    final recipeText = [
+      recipe == null ? 'Sin receta' : '${recipe.name} · ${number(p.portions)} porc.',
+      if (p.components.isNotEmpty) '+ ${p.components.length} fijo(s)',
+    ].join(' ');
+    final marginText = Text(m == null ? '—' : '${(m * 100).round()} %',
+        style: TextStyle(color: _marginColor(m), fontWeight: FontWeight.w700));
+    if (isCompact(context)) {
+      return Opacity(
+        opacity: p.active ? 1 : 0.55,
+        child: MobileRow(
+          onTap: () => showProductForm(context, product: p),
+          title: Text(p.name),
+          lines: [
+            Text([if (p.category.isNotEmpty) p.category, recipeText].join(' · ')),
+            Text('Precio ${cop(p.price)} · costo ${cost == null ? '—' : cop(cost)}',
+                style: const TextStyle(color: KekiColors.text)),
+            if (!p.active) const Text('Inactivo'),
+          ],
+          trailing: marginText,
+          actions: [
+            RowAction('Editar', Icons.edit_outlined, () => showProductForm(context, product: p)),
+            RowAction(p.active ? 'Desactivar' : 'Activar',
+                p.active ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                () => StoreScope.read(context).saveProduct(p.copyWith(active: !p.active))),
+            RowAction('Borrar', Icons.delete_outline, () => _delete(context),
+                color: KekiColors.red),
+          ],
+        ),
+      );
+    }
     return Opacity(
       opacity: p.active ? 1 : 0.55,
       child: Container(
@@ -125,10 +155,7 @@ class _ProductRow extends StatelessWidget {
             Expanded(
               flex: 4,
               child: Text(
-                [
-                  recipe == null ? 'Sin receta' : '${recipe.name} · ${number(p.portions)} porc.',
-                  if (p.components.isNotEmpty) '+ ${p.components.length} fijo(s)',
-                ].join(' '),
+                recipeText,
                 style: TextStyle(color: recipe == null ? KekiColors.text2 : KekiColors.text),
               ),
             ),
@@ -143,11 +170,7 @@ class _ProductRow extends StatelessWidget {
                 child: Text(cost == null ? '—' : cop(cost)),
               ),
             ),
-            Expanded(
-              flex: 2,
-              child: Text(m == null ? '—' : '${(m * 100).round()} %',
-                  style: TextStyle(color: _marginColor(m), fontWeight: FontWeight.w700)),
-            ),
+            Expanded(flex: 2, child: marginText),
             Expanded(
               flex: 1,
               child: Switch(
@@ -167,15 +190,7 @@ class _ProductRow extends StatelessWidget {
                   ),
                   IconButton(
                     tooltip: 'Borrar',
-                    onPressed: () async {
-                      final ok = await confirm(context,
-                          title: '¿Borrar ${p.name}?',
-                          message: 'Los pedidos que ya lo tienen no cambian. '
-                              'Si solo dejas de venderlo, mejor desactívalo.');
-                      if (ok && context.mounted) {
-                        await StoreScope.read(context).deleteProduct(p.id);
-                      }
-                    },
+                    onPressed: () => _delete(context),
                     icon: const Icon(Icons.delete_outline, size: 20, color: KekiColors.red),
                   ),
                 ],
@@ -185,6 +200,19 @@ class _ProductRow extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+extension on _ProductRow {
+  Future<void> _delete(BuildContext context) async {
+    final p = product;
+    final ok = await confirm(context,
+        title: '¿Borrar ${p.name}?',
+        message: 'Los pedidos que ya lo tienen no cambian. '
+            'Si solo dejas de venderlo, mejor desactívalo.');
+    if (ok && context.mounted) {
+      await StoreScope.read(context).deleteProduct(p.id);
+    }
   }
 }
 
@@ -423,78 +451,84 @@ class _ProductFormState extends State<_ProductForm> {
               validator: (v) => (v ?? '').trim().isEmpty ? 'Escribe el nombre' : null,
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: Autocomplete<String>(
-                    initialValue: TextEditingValue(text: _category.text),
-                    optionsBuilder: (v) => categories.where(
-                        (c) => c.toLowerCase().contains(v.text.toLowerCase())),
-                    onSelected: (c) => _category.text = c,
-                    fieldViewBuilder: (context, ctrl, focus, onSubmit) => TextFormField(
-                      controller: ctrl,
-                      focusNode: focus,
-                      decoration: const InputDecoration(
-                          labelText: 'Categoría', hintText: 'Tortas, Cupcakes…'),
-                      onChanged: (v) => _category.text = v,
+            FieldRow([
+              FieldCell(
+                Autocomplete<String>(
+                  initialValue: TextEditingValue(text: _category.text),
+                  optionsBuilder: (v) =>
+                      categories.where((c) => c.toLowerCase().contains(v.text.toLowerCase())),
+                  onSelected: (c) => _category.text = c,
+                  fieldViewBuilder: (context, ctrl, focus, onSubmit) => TextFormField(
+                    controller: ctrl,
+                    focusNode: focus,
+                    decoration: const InputDecoration(
+                      labelText: 'Categoría',
+                      hintText: 'Tortas, Cupcakes…',
                     ),
+                    onChanged: (v) => _category.text = v,
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextFormField(
-                    controller: _price,
-                    inputFormatters: digits,
-                    decoration: const InputDecoration(labelText: 'Precio de venta', prefixText: '\$ '),
-                    validator: (v) => (int.tryParse(v ?? '') ?? 0) <= 0 ? 'Escribe el precio' : null,
-                    onChanged: (_) => setState(() {}),
+                half: true,
+              ),
+              FieldCell(
+                TextFormField(
+                  controller: _price,
+                  inputFormatters: digits,
+                  decoration: const InputDecoration(
+                    labelText: 'Precio de venta',
+                    prefixText: '\$ ',
                   ),
+                  validator: (v) => (int.tryParse(v ?? '') ?? 0) <= 0 ? 'Escribe el precio' : null,
+                  onChanged: (_) => setState(() {}),
                 ),
-              ],
-            ),
+                half: true,
+              ),
+            ], crossAxisAlignment: CrossAxisAlignment.center),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: DropdownButtonFormField<String?>(
-                    initialValue: store.recipes.containsKey(_recipeId) ? _recipeId : null,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Receta'),
-                    items: [
-                      const DropdownMenuItem<String?>(value: null, child: Text('Sin receta')),
-                      for (final r in store.recipeList)
-                        DropdownMenuItem<String?>(
-                            value: r.id, child: Text('${r.name} (rinde ${r.portions})')),
-                    ],
-                    onChanged: (id) => setState(() => _recipeId = id),
-                  ),
+            FieldRow([
+              FieldCell(
+                DropdownButtonFormField<String?>(
+                  initialValue: store.recipes.containsKey(_recipeId) ? _recipeId : null,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Receta'),
+                  items: [
+                    const DropdownMenuItem<String?>(value: null, child: Text('Sin receta')),
+                    for (final r in store.recipeList)
+                      DropdownMenuItem<String?>(
+                        value: r.id,
+                        child: Text('${r.name} (rinde ${r.portions})'),
+                      ),
+                  ],
+                  onChanged: (id) => setState(() => _recipeId = id),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextFormField(
-                    controller: _portions,
-                    enabled: _recipeId != null,
-                    decoration: const InputDecoration(
-                        labelText: 'Porciones que usa',
-                        helperText: 'Torta de 20 pers. = 20'),
-                    onChanged: (_) => setState(() {}),
+                flex: 3,
+              ),
+              FieldCell(
+                TextFormField(
+                  controller: _portions,
+                  enabled: _recipeId != null,
+                  decoration: const InputDecoration(
+                    labelText: 'Porciones que usa',
+                    helperText: 'Torta de 20 pers. = 20',
                   ),
+                  onChanged: (_) => setState(() {}),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextFormField(
-                    controller: _extra,
-                    inputFormatters: digits,
-                    decoration: const InputDecoration(
-                        labelText: 'Otros costos',
-                        prefixText: '\$ ',
-                        helperText: 'Topper, cinta… (no descuenta inventario)'),
-                    onChanged: (_) => setState(() {}),
+                half: true,
+              ),
+              FieldCell(
+                TextFormField(
+                  controller: _extra,
+                  inputFormatters: digits,
+                  decoration: const InputDecoration(
+                    labelText: 'Otros costos',
+                    prefixText: '\$ ',
+                    helperText: 'Topper, cinta… (no descuenta inventario)',
                   ),
+                  onChanged: (_) => setState(() {}),
                 ),
-              ],
-            ),
+                half: true,
+              ),
+            ], crossAxisAlignment: CrossAxisAlignment.center),
             const SizedBox(height: 12),
             TextFormField(
               controller: _minutes,
@@ -575,62 +609,62 @@ class _ProductFormState extends State<_ProductForm> {
         for (final c in _components)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 4,
-                  child: DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: refs.containsKey(c.ref) ? c.ref : null,
-                    decoration: InputDecoration(
-                      labelText: 'Ingrediente o receta',
-                      helperText: _componentCostText(c, store),
-                    ),
-                    items: [
-                      for (final e in refs.entries)
-                        DropdownMenuItem(
-                            value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis)),
-                    ],
-                    onChanged: (v) => setState(() {
-                      c.ref = v;
-                      // Unidad por defecto: la del ingrediente, o lo que rinde la receta.
-                      if (c.isRecipe) {
-                        final r = store.recipes[c.id];
-                        c.unit = r != null && r.yieldQty > 0 ? r.yieldUnit : Unit.unidad;
-                      } else {
-                        final i = store.ingredients[c.id];
-                        if (i != null && i.toStockUnit(1, c.unit) == null) c.unit = i.unit;
-                      }
-                    }),
+            child: FieldRow([
+              FieldCell(
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: refs.containsKey(c.ref) ? c.ref : null,
+                  decoration: InputDecoration(
+                    labelText: 'Ingrediente o receta',
+                    helperText: _componentCostText(c, store),
                   ),
+                  items: [
+                    for (final e in refs.entries)
+                      DropdownMenuItem(
+                        value: e.key,
+                        child: Text(e.value, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() {
+                    c.ref = v;
+                    // Unidad por defecto: la del ingrediente, o lo que rinde la receta.
+                    if (c.isRecipe) {
+                      final r = store.recipes[c.id];
+                      c.unit = r != null && r.yieldQty > 0 ? r.yieldUnit : Unit.unidad;
+                    } else {
+                      final i = store.ingredients[c.id];
+                      if (i != null && i.toStockUnit(1, c.unit) == null) c.unit = i.unit;
+                    }
+                  }),
                 ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 100,
-                  child: TextField(
-                    controller: c.qty,
-                    decoration: const InputDecoration(labelText: 'Cantidad'),
-                    onChanged: (_) => setState(() {}),
-                  ),
+                flex: 4,
+              ),
+              FieldCell(
+                TextField(
+                  controller: c.qty,
+                  decoration: const InputDecoration(labelText: 'Cantidad'),
+                  onChanged: (_) => setState(() {}),
                 ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 110,
-                  child: DropdownButtonFormField<Unit>(
-                    key: ValueKey('${c.ref}-${c.unit}'),
-                    isExpanded: true,
-                    initialValue: c.unit,
-                    decoration: const InputDecoration(labelText: 'Unidad'),
-                    items: [
-                      for (final u in Unit.values)
-                        DropdownMenuItem(
-                            value: u,
-                            child: Text(c.isRecipe && u == Unit.unidad ? 'receta' : u.symbol)),
-                    ],
-                    onChanged: (u) => setState(() => c.unit = u ?? c.unit),
-                  ),
+                width: 100,
+              ),
+              FieldCell(
+                DropdownButtonFormField<Unit>(
+                  key: ValueKey('${c.ref}-${c.unit}'),
+                  isExpanded: true,
+                  initialValue: c.unit,
+                  decoration: const InputDecoration(labelText: 'Unidad'),
+                  items: [
+                    for (final u in Unit.values)
+                      DropdownMenuItem(
+                        value: u,
+                        child: Text(c.isRecipe && u == Unit.unidad ? 'receta' : u.symbol),
+                      ),
+                  ],
+                  onChanged: (u) => setState(() => c.unit = u ?? c.unit),
                 ),
+                width: 110,
+              ),
+              FieldCell(
                 IconButton(
                   tooltip: 'Quitar',
                   onPressed: () => setState(() {
@@ -639,8 +673,9 @@ class _ProductFormState extends State<_ProductForm> {
                   }),
                   icon: const Icon(Icons.close, size: 18, color: KekiColors.text2),
                 ),
-              ],
-            ),
+                fit: true,
+              ),
+            ]),
           ),
         Align(
           alignment: Alignment.centerLeft,
@@ -742,52 +777,50 @@ class _ProductFormState extends State<_ProductForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 3,
-                child: TextField(
-                  controller: g.name,
-                  decoration: const InputDecoration(labelText: 'Grupo', hintText: 'Relleno'),
-                  onChanged: (_) => setState(() {}),
-                ),
+          FieldRow([
+            FieldCell(
+              TextField(
+                controller: g.name,
+                decoration: const InputDecoration(labelText: 'Grupo', hintText: 'Relleno'),
+                onChanged: (_) => setState(() {}),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: TextField(
-                  controller: g.qty,
-                  decoration: const InputDecoration(
-                      labelText: 'Lleva por unidad', hintText: '300'),
-                  onChanged: (_) => setState(() {}),
-                ),
+              flex: 3,
+            ),
+            FieldCell(
+              TextField(
+                controller: g.qty,
+                decoration: const InputDecoration(labelText: 'Lleva por unidad', hintText: '300'),
+                onChanged: (_) => setState(() {}),
               ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 110,
-                child: DropdownButtonFormField<Unit>(
-                  isExpanded: true,
-                  initialValue: g.unit,
-                  decoration: const InputDecoration(labelText: 'Unidad'),
-                  items: [
-                    for (final u in Unit.values)
-                      DropdownMenuItem(
-                          value: u, child: Text(u == Unit.unidad ? 'und / receta' : u.symbol)),
-                  ],
-                  onChanged: (u) => setState(() => g.unit = u ?? g.unit),
-                ),
+              flex: 2,
+              half: true,
+            ),
+            FieldCell(
+              DropdownButtonFormField<Unit>(
+                isExpanded: true,
+                initialValue: g.unit,
+                decoration: const InputDecoration(labelText: 'Unidad'),
+                items: [
+                  for (final u in Unit.values)
+                    DropdownMenuItem(
+                      value: u,
+                      child: Text(u == Unit.unidad ? 'und / receta' : u.symbol),
+                    ),
+                ],
+                onChanged: (u) => setState(() => g.unit = u ?? g.unit),
               ),
-              const SizedBox(width: 8),
+              width: 110,
+            ),
+            FieldCell(
               Column(
                 children: [
-                  Switch(
-                    value: g.required,
-                    onChanged: (v) => setState(() => g.required = v),
-                  ),
+                  Switch(value: g.required, onChanged: (v) => setState(() => g.required = v)),
                   const Text('Obligatorio', style: TextStyle(fontSize: 11)),
                 ],
               ),
+              fit: true,
+            ),
+            FieldCell(
               IconButton(
                 tooltip: 'Quitar grupo',
                 onPressed: () => setState(() {
@@ -796,55 +829,55 @@ class _ProductFormState extends State<_ProductForm> {
                 }),
                 icon: const Icon(Icons.delete_outline, size: 20, color: KekiColors.red),
               ),
-            ],
-          ),
+              fit: true,
+            ),
+          ]),
           const SizedBox(height: 8),
           for (final o in g.options)
             Padding(
               padding: const EdgeInsets.only(bottom: 6, left: 16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: TextField(
-                      controller: o.name,
-                      decoration:
-                          const InputDecoration(labelText: 'Opción', hintText: 'Arequipe'),
-                      onChanged: (_) => setState(() {}),
+              child: FieldRow([
+                FieldCell(
+                  TextField(
+                    controller: o.name,
+                    decoration: const InputDecoration(labelText: 'Opción', hintText: 'Arequipe'),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  flex: 3,
+                ),
+                FieldCell(
+                  DropdownButtonFormField<String?>(
+                    isExpanded: true,
+                    initialValue: refs.containsKey(o.ref) ? o.ref : null,
+                    decoration: InputDecoration(
+                      labelText: 'Sale de (receta o ingrediente)',
+                      helperText: _optionCostText(group, o, store),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String?>(value: null, child: Text('Nada (sin costo)')),
+                      for (final e in refs.entries)
+                        DropdownMenuItem<String?>(
+                          value: e.key,
+                          child: Text(e.value, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => o.ref = v),
+                  ),
+                  flex: 4,
+                ),
+                FieldCell(
+                  TextField(
+                    controller: o.extra,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      labelText: 'Adicional',
+                      prefixText: '+\$ ',
+                      hintText: '0',
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 4,
-                    child: DropdownButtonFormField<String?>(
-                      isExpanded: true,
-                      initialValue: refs.containsKey(o.ref) ? o.ref : null,
-                      decoration: InputDecoration(
-                        labelText: 'Sale de (receta o ingrediente)',
-                        helperText: _optionCostText(group, o, store),
-                      ),
-                      items: [
-                        const DropdownMenuItem<String?>(
-                            value: null, child: Text('Nada (sin costo)')),
-                        for (final e in refs.entries)
-                          DropdownMenuItem<String?>(
-                              value: e.key,
-                              child: Text(e.value, overflow: TextOverflow.ellipsis)),
-                      ],
-                      onChanged: (v) => setState(() => o.ref = v),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 120,
-                    child: TextField(
-                      controller: o.extra,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(
-                          labelText: 'Adicional', prefixText: '+\$ ', hintText: '0'),
-                    ),
-                  ),
+                  width: 120,
+                ),
+                FieldCell(
                   IconButton(
                     tooltip: 'Quitar opción',
                     onPressed: () => setState(() {
@@ -853,8 +886,9 @@ class _ProductFormState extends State<_ProductForm> {
                     }),
                     icon: const Icon(Icons.close, size: 18, color: KekiColors.text2),
                   ),
-                ],
-              ),
+                  fit: true,
+                ),
+              ]),
             ),
           Align(
             alignment: Alignment.centerLeft,

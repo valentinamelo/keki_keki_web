@@ -137,6 +137,26 @@ class _ExpenseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = expense;
     final ing = StoreScope.of(context).ingredients[e.ingredientId];
+    final detail = [
+      if (e.isPurchase)
+        '+${friendlyQty(e.qty, e.unit)} de ${ing?.name ?? 'ingrediente borrado'} al inventario',
+      if (e.supplier.isNotEmpty) e.supplier,
+    ].join(' · ');
+    if (isCompact(context)) {
+      return MobileRow(
+        onTap: () => showExpenseForm(context, expense: e),
+        title: Text(e.description),
+        lines: [
+          Text('${shortDate(e.date)} · ${e.category}'),
+          if (detail.isNotEmpty) Text(detail),
+        ],
+        trailing: Text(cop(e.amount), style: const TextStyle(fontWeight: FontWeight.w700)),
+        actions: [
+          RowAction('Editar', Icons.edit_outlined, () => showExpenseForm(context, expense: e)),
+          RowAction('Borrar', Icons.delete_outline, () => _delete(context), color: KekiColors.red),
+        ],
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: const BoxDecoration(
@@ -151,15 +171,8 @@ class _ExpenseRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(e.description),
-                if (e.isPurchase || e.supplier.isNotEmpty)
-                  Text(
-                    [
-                      if (e.isPurchase)
-                        '+${friendlyQty(e.qty, e.unit)} de ${ing?.name ?? 'ingrediente borrado'} al inventario',
-                      if (e.supplier.isNotEmpty) e.supplier,
-                    ].join(' · '),
-                    style: const TextStyle(fontSize: 12, color: KekiColors.text2),
-                  ),
+                if (detail.isNotEmpty)
+                  Text(detail, style: const TextStyle(fontSize: 12, color: KekiColors.text2)),
               ],
             ),
           ),
@@ -178,16 +191,7 @@ class _ExpenseRow extends StatelessWidget {
                 ),
                 IconButton(
                   tooltip: 'Borrar',
-                  onPressed: () async {
-                    final ok = await confirm(context,
-                        title: '¿Borrar este gasto?',
-                        message: e.isPurchase
-                            ? 'La cantidad comprada se resta del inventario.'
-                            : '${e.description} · ${cop(e.amount)}');
-                    if (ok && context.mounted) {
-                      await StoreScope.read(context).deleteExpense(e.id);
-                    }
-                  },
+                  onPressed: () => _delete(context),
                   icon: const Icon(Icons.delete_outline, size: 20, color: KekiColors.red),
                 ),
               ],
@@ -196,6 +200,20 @@ class _ExpenseRow extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+extension on _ExpenseRow {
+  Future<void> _delete(BuildContext context) async {
+    final e = expense;
+    final ok = await confirm(context,
+        title: '¿Borrar este gasto?',
+        message: e.isPurchase
+            ? 'La cantidad comprada se resta del inventario.'
+            : '${e.description} · ${cop(e.amount)}');
+    if (ok && context.mounted) {
+      await StoreScope.read(context).deleteExpense(e.id);
+    }
   }
 }
 
@@ -324,38 +342,36 @@ class _ExpenseFormState extends State<_ExpenseForm> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      final d = await showDatePicker(
-                        context: context,
-                        initialDate: _date,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2100),
-                      );
-                      if (d != null) setState(() => _date = d);
-                    },
-                    icon: const Icon(Icons.event, size: 18),
-                    label: Text(dateWithYear(_date)),
-                  ),
+            FieldRow([
+              FieldCell(
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final d = await showDatePicker(
+                      context: context,
+                      initialDate: _date,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2100),
+                    );
+                    if (d != null) setState(() => _date = d);
+                  },
+                  icon: const Icon(Icons.event, size: 18),
+                  label: Text(dateWithYear(_date)),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: _category,
-                    decoration: const InputDecoration(labelText: 'Categoría'),
-                    items: [
-                      for (final c in kExpenseCategories)
-                        DropdownMenuItem(value: c, child: Text(c)),
-                    ],
-                    onChanged: (c) => setState(() => _category = c ?? _category),
-                  ),
+                half: true,
+              ),
+              FieldCell(
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: _category,
+                  decoration: const InputDecoration(labelText: 'Categoría'),
+                  items: [
+                    for (final c in kExpenseCategories) DropdownMenuItem(value: c, child: Text(c)),
+                  ],
+                  onChanged: (c) => setState(() => _category = c ?? _category),
                 ),
-              ],
-            ),
+                half: true,
+              ),
+            ], crossAxisAlignment: CrossAxisAlignment.center),
             const SizedBox(height: 12),
             TextFormField(
               controller: _description,
@@ -365,27 +381,24 @@ class _ExpenseFormState extends State<_ExpenseForm> {
               validator: (v) => (v ?? '').trim().isEmpty ? 'Escribe qué fue' : null,
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _amount,
-                    autofocus: _p != null,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(labelText: 'Valor pagado', prefixText: '\$ '),
-                    validator: (v) => (int.tryParse(v ?? '') ?? 0) <= 0 ? 'Escribe el valor' : null,
-                    onChanged: (_) => setState(() {}),
-                  ),
+            FieldRow([
+              FieldCell(
+                TextFormField(
+                  controller: _amount,
+                  autofocus: _p != null,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(labelText: 'Valor pagado', prefixText: '\$ '),
+                  validator: (v) => (int.tryParse(v ?? '') ?? 0) <= 0 ? 'Escribe el valor' : null,
+                  onChanged: (_) => setState(() {}),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextFormField(
-                    controller: _supplier,
-                    decoration: const InputDecoration(labelText: 'Proveedor (opcional)'),
-                  ),
+              ),
+              FieldCell(
+                TextFormField(
+                  controller: _supplier,
+                  decoration: const InputDecoration(labelText: 'Proveedor (opcional)'),
                 ),
-              ],
-            ),
+              ),
+            ], crossAxisAlignment: CrossAxisAlignment.center),
             const SizedBox(height: 6),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -395,100 +408,98 @@ class _ExpenseFormState extends State<_ExpenseForm> {
               subtitle: const Text('Suma la cantidad al inventario y actualiza su precio'),
             ),
             if (_purchase) ...[
-              Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: DropdownButtonFormField<String>(
-                      initialValue: _ingredientId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Ingrediente'),
-                      items: [
-                        for (final i in store.ingredientList)
-                          DropdownMenuItem(value: i.id, child: Text(i.name)),
-                      ],
-                      onChanged: _p != null
-                          ? null
-                          : (id) => setState(() {
-                                _ingredientId = id;
-                                _presentationId = null;
-                                _unit = store.ingredients[id]?.unit ?? _unit;
-                              }),
-                    ),
+              FieldRow([
+                FieldCell(
+                  DropdownButtonFormField<String>(
+                    initialValue: _ingredientId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Ingrediente'),
+                    items: [
+                      for (final i in store.ingredientList)
+                        DropdownMenuItem(value: i.id, child: Text(i.name)),
+                    ],
+                    onChanged: _p != null
+                        ? null
+                        : (id) => setState(() {
+                            _ingredientId = id;
+                            _presentationId = null;
+                            _unit = store.ingredients[id]?.unit ?? _unit;
+                          }),
                   ),
-                ],
-              ),
+                  flex: 3,
+                ),
+              ], crossAxisAlignment: CrossAxisAlignment.center),
               if (ing != null && ing.presentations.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: DropdownButtonFormField<String?>(
-                        isExpanded: true,
-                        initialValue: _presentationId,
-                        decoration: const InputDecoration(labelText: 'Presentación'),
-                        items: [
-                          const DropdownMenuItem<String?>(
-                              value: null, child: Text('Otra / escribir la cantidad')),
-                          for (final p in ing.presentations)
-                            DropdownMenuItem<String?>(
-                              value: p.id,
-                              child: Text([
+                FieldRow([
+                  FieldCell(
+                    DropdownButtonFormField<String?>(
+                      isExpanded: true,
+                      initialValue: _presentationId,
+                      decoration: const InputDecoration(labelText: 'Presentación'),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('Otra / escribir la cantidad'),
+                        ),
+                        for (final p in ing.presentations)
+                          DropdownMenuItem<String?>(
+                            value: p.id,
+                            child: Text(
+                              [
                                 if (p.preferred) '★',
                                 if (p.brand.isNotEmpty) p.brand,
                                 '${number(p.qty)} ${p.unit.symbol}',
                                 cop(p.price),
-                              ].join(' ')),
+                              ].join(' '),
                             ),
-                        ],
-                        onChanged: (id) => setState(() {
-                          _presentationId = id;
-                          _fillFromPresentation(ing);
-                        }),
-                      ),
+                          ),
+                      ],
+                      onChanged: (id) => setState(() {
+                        _presentationId = id;
+                        _fillFromPresentation(ing);
+                      }),
                     ),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      width: 110,
-                      child: TextFormField(
-                        controller: _packs,
-                        enabled: _presentationId != null,
-                        decoration: const InputDecoration(labelText: 'Paquetes'),
-                        onChanged: (_) => setState(() => _fillFromPresentation(ing)),
-                      ),
+                    flex: 3,
+                  ),
+                  FieldCell(
+                    TextFormField(
+                      controller: _packs,
+                      enabled: _presentationId != null,
+                      decoration: const InputDecoration(labelText: 'Paquetes'),
+                      onChanged: (_) => setState(() => _fillFromPresentation(ing)),
                     ),
-                  ],
-                ),
+                    width: 110,
+                  ),
+                ], crossAxisAlignment: CrossAxisAlignment.center),
               ],
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _qty,
-                      decoration: const InputDecoration(labelText: 'Cantidad'),
-                      onChanged: (_) => setState(() {}),
-                    ),
+              FieldRow([
+                FieldCell(
+                  TextFormField(
+                    controller: _qty,
+                    decoration: const InputDecoration(labelText: 'Cantidad'),
+                    onChanged: (_) => setState(() {}),
                   ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 110,
-                    child: DropdownButtonFormField<Unit>(
-                      // La clave lo redibuja cuando la presentación cambia la unidad.
-                      key: ValueKey(_unit),
-                      isExpanded: true,
-                      initialValue: _unit,
-                      decoration: const InputDecoration(labelText: 'Unidad'),
-                      items: [
-                        for (final u in Unit.values)
-                          DropdownMenuItem(value: u, child: Text(u.symbol)),
-                      ],
-                      onChanged: (u) => setState(() => _unit = u ?? _unit),
-                    ),
+                  half: true,
+                ),
+                FieldCell(
+                  DropdownButtonFormField<Unit>(
+                    // La clave lo redibuja cuando la presentación cambia la unidad.
+                    key: ValueKey(_unit),
+                    isExpanded: true,
+                    initialValue: _unit,
+                    decoration: const InputDecoration(labelText: 'Unidad'),
+                    items: [
+                      for (final u in Unit.values)
+                        DropdownMenuItem(value: u, child: Text(u.symbol)),
+                    ],
+                    onChanged: (u) => setState(() => _unit = u ?? _unit),
                   ),
-                ],
-              ),
+                  width: 110,
+                  half: true,
+                ),
+              ], crossAxisAlignment: CrossAxisAlignment.center),
               if (ing != null && inStock != null && inStock > 0 && amount > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),

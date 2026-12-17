@@ -6,6 +6,13 @@ import '../core/theme.dart';
 import '../data/store.dart';
 import '../models/models.dart';
 
+/// Hasta este ancho es «modo celular»: menú abajo, listas en tarjetas en vez
+/// de tablas y formularios casi a pantalla completa.
+const double kCompactWidth = 700;
+
+/// `true` si la pantalla es angosta (celular).
+bool isCompact(BuildContext context) => MediaQuery.sizeOf(context).width < kCompactWidth;
+
 /// Comparte el [AppStore] con todas las pantallas y las redibuja cuando
 /// cambia.
 class StoreScope extends InheritedNotifier<AppStore> {
@@ -37,8 +44,11 @@ class PageBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact = isCompact(context);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(28, 24, 28, 40),
+      padding: compact
+          ? const EdgeInsets.fromLTRB(14, 16, 14, 32)
+          : const EdgeInsets.fromLTRB(28, 24, 28, 40),
       children: [
         Wrap(
           alignment: WrapAlignment.spaceBetween,
@@ -51,8 +61,8 @@ class PageBody extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(title,
-                    style: const TextStyle(
-                        fontSize: 24, fontWeight: FontWeight.w700)),
+                    style: TextStyle(
+                        fontSize: compact ? 21 : 24, fontWeight: FontWeight.w700)),
                 if (subtitle != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
@@ -65,7 +75,7 @@ class PageBody extends StatelessWidget {
             Wrap(spacing: 8, runSpacing: 8, children: actions),
           ],
         ),
-        const SizedBox(height: 20),
+        SizedBox(height: compact ? 14 : 20),
         ...children,
       ],
     );
@@ -91,11 +101,18 @@ class SectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: Padding(
-        padding: padding,
+        padding: isCompact(context) && padding == const EdgeInsets.all(18)
+            ? const EdgeInsets.all(14)
+            : padding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (title != null) ...[
+            if (title != null && trailing != null && isCompact(context)) ...[
+              Text(title!, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Align(alignment: Alignment.centerLeft, child: trailing),
+              const SizedBox(height: 12),
+            ] else if (title != null) ...[
               Row(
                 children: [
                   Expanded(
@@ -142,10 +159,13 @@ class StatCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(isCompact(context) ? 12 : 16),
           child: Row(
+            crossAxisAlignment: isCompact(context)
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
             children: [
-              Container(
+              if (!isCompact(context)) Container(
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
@@ -154,18 +174,26 @@ class StatCard extends StatelessWidget {
                 ),
                 child: Icon(icon, color: color, size: 22),
               ),
-              const SizedBox(width: 14),
+              if (!isCompact(context)) const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (isCompact(context)) ...[
+                      Icon(icon, color: color, size: 20),
+                      const SizedBox(height: 6),
+                    ],
                     Text(label,
                         style: const TextStyle(
                             fontSize: 12, color: KekiColors.text2)),
                     const SizedBox(height: 2),
-                    Text(value,
-                        style: const TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.w700)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(value,
+                          style: const TextStyle(
+                              fontSize: 20, fontWeight: FontWeight.w700)),
+                    ),
                     if (hint != null)
                       Text(hint!,
                           style: const TextStyle(
@@ -197,7 +225,9 @@ class ResponsiveGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
-      final cols = (c.maxWidth / minWidth).floor().clamp(1, children.length.clamp(1, 6));
+      // En el celular las tarjetas pequeñas van de a dos.
+      final min = isCompact(context) && minWidth <= 240 ? 150.0 : minWidth;
+      final cols = (c.maxWidth / min).floor().clamp(1, children.length.clamp(1, 6));
       final w = (c.maxWidth - spacing * (cols - 1)) / cols;
       return Wrap(
         spacing: spacing,
@@ -357,8 +387,12 @@ class FormDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact = isCompact(context);
     return AlertDialog(
       title: Text(title),
+      titlePadding: compact ? const EdgeInsets.fromLTRB(18, 18, 18, 0) : null,
+      contentPadding: compact ? const EdgeInsets.fromLTRB(18, 14, 18, 0) : null,
+      actionsPadding: compact ? const EdgeInsets.fromLTRB(18, 12, 18, 16) : null,
       content: SizedBox(
         width: width,
         child: SingleChildScrollView(child: child),
@@ -388,6 +422,8 @@ class TableHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // En el celular cada fila es una tarjeta ([MobileRow]): sin encabezados.
+    if (isCompact(context)) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
@@ -424,4 +460,174 @@ class IconLabel extends StatelessWidget {
           Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis)),
         ],
       );
+}
+
+/// Una acción de una fila (editar, borrar…).
+class RowAction {
+  const RowAction(this.label, this.icon, this.onPressed, {this.color});
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+  final Color? color;
+}
+
+/// Fila de una lista en el celular, en vez de una fila de tabla: título,
+/// líneas de detalle, un valor o estado a la derecha y las acciones en el
+/// menú «⋮».
+class MobileRow extends StatelessWidget {
+  const MobileRow({
+    super.key,
+    required this.title,
+    this.lines = const [],
+    this.trailing,
+    this.bottom,
+    this.actions = const [],
+    this.onTap,
+  });
+
+  final Widget title;
+
+  /// Líneas debajo del título (texto pequeño y gris si no traen estilo).
+  final List<Widget> lines;
+
+  /// A la derecha del título: un valor, un estado…
+  final Widget? trailing;
+
+  /// Debajo de todo, a lo ancho: por ejemplo, el botón del siguiente paso.
+  final Widget? bottom;
+
+  final List<RowAction> actions;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: EdgeInsets.fromLTRB(14, 10, actions.isEmpty ? 14 : 0, 10),
+        decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: KekiColors.border))),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DefaultTextStyle.merge(
+                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+                    child: title,
+                  ),
+                  for (final l in lines)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: DefaultTextStyle.merge(
+                        style: const TextStyle(fontSize: 12.5, color: KekiColors.text2),
+                        child: l,
+                      ),
+                    ),
+                  if (bottom != null)
+                    Padding(padding: const EdgeInsets.only(top: 8), child: bottom),
+                ],
+              ),
+            ),
+            if (trailing != null)
+              Padding(padding: const EdgeInsets.only(left: 10), child: trailing),
+            if (actions.isNotEmpty)
+              PopupMenuButton<int>(
+                tooltip: 'Más acciones',
+                icon: const Icon(Icons.more_vert, color: KekiColors.text2),
+                onSelected: (i) => actions[i].onPressed(),
+                itemBuilder: (_) => [
+                  for (var i = 0; i < actions.length; i++)
+                    PopupMenuItem(
+                      value: i,
+                      child: Row(
+                        children: [
+                          Icon(actions[i].icon, size: 20, color: actions[i].color),
+                          const SizedBox(width: 12),
+                          Text(actions[i].label,
+                              style: TextStyle(color: actions[i].color)),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Un campo de [FieldRow].
+class FieldCell {
+  const FieldCell(this.child, {this.flex = 1, this.width, this.half = false, this.fit = false});
+
+  final Widget child;
+
+  /// Parte del ancho en el computador (como [Expanded]).
+  final int flex;
+
+  /// Ancho fijo (en el computador y en el celular).
+  final double? width;
+
+  /// En el celular ocupa media línea (para campos cortos: cantidad, unidad).
+  final bool half;
+
+  /// Toma solo lo que necesita (un botón, un ícono).
+  final bool fit;
+}
+
+/// Campos de un formulario en una fila en el computador. En el celular se
+/// acomodan en varias líneas: cada campo a lo ancho, salvo los de ancho fijo,
+/// los de media línea y los botones, que se juntan si caben.
+class FieldRow extends StatelessWidget {
+  const FieldRow(this.cells,
+      {super.key, this.spacing = 10, this.crossAxisAlignment = CrossAxisAlignment.start});
+
+  final List<FieldCell> cells;
+  final double spacing;
+  final CrossAxisAlignment crossAxisAlignment;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isCompact(context)) {
+      return Row(
+        crossAxisAlignment: crossAxisAlignment,
+        children: [
+          for (var i = 0; i < cells.length; i++) ...[
+            if (i > 0) SizedBox(width: spacing),
+            if (cells[i].width != null)
+              SizedBox(width: cells[i].width, child: cells[i].child)
+            else if (cells[i].fit)
+              cells[i].child
+            else
+              Expanded(flex: cells[i].flex, child: cells[i].child),
+          ],
+        ],
+      );
+    }
+    return LayoutBuilder(builder: (context, c) {
+      final full = c.maxWidth;
+      return Wrap(
+        spacing: spacing,
+        runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final cell in cells)
+            if (cell.fit)
+              cell.child
+            else
+              SizedBox(
+                width: cell.half
+                    ? (full - spacing) / 2
+                    : (cell.width != null && cell.width! < full ? cell.width : full),
+                child: cell.child,
+              ),
+        ],
+      );
+    });
+  }
 }
