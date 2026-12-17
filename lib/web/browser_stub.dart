@@ -39,6 +39,3 @@ bool openUrl(String url) {
 
 /// Último enlace abierto con [openUrl] (para revisarlo en las pruebas).
 String? lastOpenedUrl;
-
-/// Pide al navegador almacenamiento persistente.
-void requestPersistentStorage() {}

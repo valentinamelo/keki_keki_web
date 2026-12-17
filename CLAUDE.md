@@ -1,8 +1,9 @@
 # Keki Keki · Panel web de administración
 
-Panel web local para administrar la pastelería Keki Keki: pedidos y comandas,
+Panel web para administrar la pastelería Keki Keki: pedidos y comandas,
 producción del día, recetas (escalado y costos), inventario, gastos y productos.
-Lo usa una sola persona (la dueña del repositorio) en su computador.
+Lo usa una sola persona (la dueña del repositorio) desde el celular y el
+computador, con los datos en Firebase sincronizados en tiempo real.
 
 ## Reglas de trabajo (importantes)
 
@@ -23,9 +24,21 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
 
 ## Cómo está hecho
 
-- Flutter web (Dart). Sin Firebase ni servidor: los datos se guardan en IndexedDB del
-  navegador con `hive_ce` (`lib/data/storage.dart`), una caja por colección con
-  documentos JSON. `MemoryStorage` se usa en las pruebas.
+- Flutter web (Dart) con Firebase propio (separado del proyecto «keki-keki» de
+  la app móvil): Cloud Firestore, Authentication (correo y clave, una sola
+  cuenta) y Hosting. `lib/data/storage.dart` define `Storage` (colecciones
+  `kCollections` con documentos JSON por id; `replaceAll`, `changes`, `errors`);
+  `FirestoreStorage` (`firestore_storage.dart`) escucha cada colección con
+  `snapshots()` y no espera las escrituras (funcionan sin internet; los
+  rechazos salen por `errors`). `AppStore.load` se suscribe a `changes` y
+  reemplaza solo la colección que cambió (`_apply`). `MemoryStorage` se usa en
+  las pruebas (`remote` simula otro dispositivo) y `fake_cloud_firestore` en
+  `test/cloud_test.dart`.
+- `main.dart`: `CloudGate` (sesión con `authStateChanges`, `LoginScreen`) →
+  `_CloudSession` → `KekiAdminApp` (muestra `store.errors` en rojo).
+  `lib/firebase_options.dart` lo genera `flutterfire configure`.
+  `firestore.rules` solo deja entrar al UID de la dueña; si se agrega una
+  colección, sumarla también ahí.
 - `lib/data/store.dart` (`AppStore`, un `ChangeNotifier`) tiene todo el estado y las
   operaciones; las pantallas lo leen con `StoreScope.of(context)` y actúan con
   `StoreScope.read(context)`.
@@ -107,11 +120,12 @@ Lo usa una sola persona (la dueña del repositorio) en su computador.
 
 ## Comandos
 
-- Abrir para uso real: doble clic en `abrir_panel.command` (compila con
-  `flutter build web --release --no-web-resources-cdn` y sirve en
-  `http://localhost:8787` con Chrome). El puerto no se debe cambiar: los datos del
-  navegador están ligados a esa dirección.
-- Desarrollo: `flutter run -d chrome` (datos temporales).
+- Publicar: doble clic en `publicar_panel.command` (analyze, test,
+  `flutter build web --release --no-web-resources-cdn` y
+  `firebase deploy --only hosting,firestore:rules`).
+- Probar en el computador: `abrir_panel.command` (sirve `build/web` en
+  `http://localhost:8787`). Ojo: tanto esto como `flutter run -d chrome` usan los
+  datos reales de la nube.
 - Antes de dar algo por terminado: `flutter analyze` sin avisos y `flutter test` en
   verde. Si se agregan pantallas o formularios, sumarlos al recorrido de
   `test/app_test.dart`.

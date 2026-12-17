@@ -93,6 +93,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: 'Ajustes',
       subtitle: 'Datos del negocio y respaldo de la información',
       children: [
+        if (store.onSignOut != null) ...[
+          SectionCard(
+            title: 'Cuenta',
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Entraste como ${store.account ?? '—'}. Los datos están en la nube '
+                    'y se ven igual en el celular y en el computador.',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final ok = await confirm(context,
+                        title: '¿Cerrar sesión?',
+                        message: 'Para volver a entrar en este dispositivo necesitarás '
+                            'tu correo y tu clave.',
+                        confirmLabel: 'Cerrar sesión');
+                    if (ok) await store.onSignOut!();
+                  },
+                  icon: const Icon(Icons.logout, size: 18),
+                  label: const Text('Cerrar sesión'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         SectionCard(
           title: 'Negocio',
           child: Row(
@@ -176,10 +205,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Todo se guarda en este navegador, en esta dirección. Si borras los '
-                'datos del navegador, usas otro navegador u otro computador, no '
-                'los verás. Descarga un respaldo seguido (por ejemplo, cada semana) '
-                'y guárdalo en Drive o en una memoria.',
+                'Todo se guarda en la nube (Firebase) y se ve igual en todos tus '
+                'dispositivos. Por eso, lo que se borra por error se borra en todos. '
+                'Descarga un respaldo seguido (por ejemplo, cada semana) y guárdalo '
+                'en Drive o en una memoria.',
                 style: TextStyle(height: 1.45),
               ),
               const SizedBox(height: 10),
@@ -243,7 +272,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               const Expanded(
                 child: Text('Borra todos los pedidos, recetas, productos, '
-                    'inventario y gastos de este navegador.'),
+                    'inventario y gastos, en todos tus dispositivos.'),
               ),
               const SizedBox(width: 12),
               OutlinedButton(
