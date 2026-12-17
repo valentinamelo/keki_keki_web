@@ -213,6 +213,7 @@ class _RecipeViewState extends State<RecipeView> {
     final scaledCost = cost.total * factor;
     final products = store.productsUsing(r.id);
     final parents = store.recipesUsingRecipe(r.id);
+    final carriedBy = store.productsWithComponent(r.id);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -288,6 +289,12 @@ class _RecipeViewState extends State<RecipeView> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text('Va dentro de: ${parents.map((p) => p.name).join(', ')}',
+                      style: const TextStyle(fontSize: 12.5, color: KekiColors.text2)),
+                ),
+              if (carriedBy.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('La llevan: ${carriedBy.map((p) => p.name).join(', ')}',
                       style: const TextStyle(fontSize: 12.5, color: KekiColors.text2)),
                 ),
             ],

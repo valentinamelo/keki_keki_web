@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../core/format.dart';
 import '../core/theme.dart';
+import '../core/units.dart';
+import '../data/store.dart';
 import '../logic/costing.dart';
 import '../models/models.dart';
 import '../widgets/common.dart';
@@ -14,7 +16,8 @@ import '../widgets/common.dart';
 String costBreakdown(ProductCost c) => [
       'Ingredientes ${cop(c.ingredients)}',
       if (c.overhead > 0) 'Indirectos ${cop(c.overhead)}',
-      if (c.extra > 0) 'Empaque y extras ${cop(c.extra)}',
+      if (c.fixed > 0) 'Lleva además ${cop(c.fixed)}',
+      if (c.extra > 0) 'Otros ${cop(c.extra)}',
       if (c.labor > 0) 'Mano de obra ${cop(c.labor)}',
     ].join(' + ');
 
@@ -76,7 +79,9 @@ class ProductsScreen extends StatelessWidget {
           'El precio sugerido busca un margen de ${(kTargetMargin * 100).round()} %. '
           'El costo incluye ingredientes, empaque y, si los configuras en Ajustes › '
           'Costos, indirectos y mano de obra (pasa el cursor sobre el costo para '
-          'ver el detalle).',
+          'ver el detalle). En productos con opciones (relleno, cubierta…), el '
+          'costo es sin ellas: se suman en cada pedido según lo que se escoja, y '
+          'Reportes las cuenta.',
           style: const TextStyle(fontSize: 12, color: KekiColors.text2),
         ),
       ],
@@ -120,9 +125,10 @@ class _ProductRow extends StatelessWidget {
             Expanded(
               flex: 4,
               child: Text(
-                recipe == null
-                    ? 'Sin receta'
-                    : '${recipe.name} · ${number(p.portions)} porc.',
+                [
+                  recipe == null ? 'Sin receta' : '${recipe.name} · ${number(p.portions)} porc.',
+                  if (p.components.isNotEmpty) '+ ${p.components.length} fijo(s)',
+                ].join(' '),
                 style: TextStyle(color: recipe == null ? KekiColors.text2 : KekiColors.text),
               ),
             ),
@@ -195,6 +201,114 @@ class _ProductForm extends StatefulWidget {
   State<_ProductForm> createState() => _ProductFormState();
 }
 
+/// Opción editable: [ref] es `r:id` (receta), `i:id` (ingrediente) o nada.
+class _OptionDraft {
+  _OptionDraft([ProductOption? o])
+      : id = o?.id ?? newId(),
+        name = TextEditingController(text: o?.name),
+        extra = TextEditingController(
+            text: o == null || o.extraPrice == 0 ? '' : '${o.extraPrice}'),
+        ref = o?.recipeId != null
+            ? 'r:${o!.recipeId}'
+            : o?.ingredientId != null
+                ? 'i:${o!.ingredientId}'
+                : null;
+
+  final String id;
+  final TextEditingController name, extra;
+  String? ref;
+
+  ProductOption build() => ProductOption(
+        id: id,
+        name: name.text.trim(),
+        recipeId: ref != null && ref!.startsWith('r:') ? ref!.substring(2) : null,
+        ingredientId: ref != null && ref!.startsWith('i:') ? ref!.substring(2) : null,
+        extraPrice: int.tryParse(extra.text) ?? 0,
+      );
+
+  void dispose() {
+    name.dispose();
+    extra.dispose();
+  }
+}
+
+/// Línea editable de «lleva además»: [ref] es `i:id` o `r:id`.
+class _ComponentDraft {
+  _ComponentDraft([RecipeItem? c])
+      : ref = c == null
+            ? null
+            : c.isRecipe
+                ? 'r:${c.recipeId}'
+                : 'i:${c.ingredientId}',
+        qty = TextEditingController(text: c == null ? '1' : number(c.qty, decimals: 3)),
+        unit = c?.unit ?? Unit.unidad;
+
+  String? ref;
+  final TextEditingController qty;
+  Unit unit;
+
+  bool get isRecipe => ref?.startsWith('r:') ?? false;
+  String? get id => ref?.substring(2);
+
+  /// `null` si falta el ingrediente o la cantidad.
+  RecipeItem? build() {
+    final q = parseNumber(qty.text) ?? 0;
+    if (id == null || q <= 0) return null;
+    return RecipeItem(
+      ingredientId: isRecipe ? '' : id!,
+      recipeId: isRecipe ? id : null,
+      qty: q,
+      unit: unit,
+    );
+  }
+}
+
+/// Grupo de opciones editable (Relleno, Cubierta…).
+class _GroupDraft {
+  _GroupDraft([OptionGroup? g, bool copy = false])
+      : id = g == null || copy ? newId() : g.id,
+        name = TextEditingController(text: g?.name),
+        qty = TextEditingController(
+            text: g == null || g.qty == 0 ? '' : number(g.qty, decimals: 3)),
+        unit = g?.unit ?? Unit.g,
+        required = g?.required ?? false,
+        options = [
+          for (final o in g?.options ?? const <ProductOption>[])
+            _OptionDraft(copy ? ProductOption(
+                id: newId(),
+                name: o.name,
+                recipeId: o.recipeId,
+                ingredientId: o.ingredientId,
+                extraPrice: o.extraPrice) : o),
+        ];
+
+  final String id;
+  final TextEditingController name, qty;
+  Unit unit;
+  bool required;
+  final List<_OptionDraft> options;
+
+  OptionGroup build() => OptionGroup(
+        id: id,
+        name: name.text.trim(),
+        required: required,
+        qty: parseNumber(qty.text) ?? 0,
+        unit: unit,
+        options: [
+          for (final o in options)
+            if (o.name.text.trim().isNotEmpty) o.build(),
+        ],
+      );
+
+  void dispose() {
+    name.dispose();
+    qty.dispose();
+    for (final o in options) {
+      o.dispose();
+    }
+  }
+}
+
 class _ProductFormState extends State<_ProductForm> {
   final _formKey = GlobalKey<FormState>();
   late final Product? _p = widget.product;
@@ -208,17 +322,38 @@ class _ProductFormState extends State<_ProductForm> {
       text: _p == null || _p.laborMinutes == 0 ? '' : number(_p.laborMinutes));
   late String? _recipeId = _p?.recipeId;
   late bool _active = _p?.active ?? true;
+  late final String _id = _p?.id ?? newId();
+  late final List<_GroupDraft> _groups = [
+    for (final g in _p?.optionGroups ?? const <OptionGroup>[]) _GroupDraft(g),
+  ];
+  late final List<_ComponentDraft> _components = [
+    for (final c in _p?.components ?? const <RecipeItem>[]) _ComponentDraft(c),
+  ];
+
+  /// Filas quitadas: se liberan al cerrar el formulario.
+  final List<Object> _removed = [];
 
   @override
   void dispose() {
     for (final c in [_name, _category, _price, _portions, _extra, _minutes]) {
       c.dispose();
     }
+    for (final g in _groups) {
+      g.dispose();
+    }
+    for (final c in _components) {
+      c.qty.dispose();
+    }
+    for (final r in _removed) {
+      if (r is _GroupDraft) r.dispose();
+      if (r is _OptionDraft) r.dispose();
+      if (r is _ComponentDraft) r.qty.dispose();
+    }
     super.dispose();
   }
 
   Product _build() => Product(
-        id: _p?.id ?? newId(),
+        id: _id,
         name: _name.text.trim(),
         price: int.tryParse(_price.text) ?? 0,
         category: _category.text.trim(),
@@ -227,10 +362,33 @@ class _ProductFormState extends State<_ProductForm> {
         extraCost: int.tryParse(_extra.text) ?? 0,
         laborMinutes: parseNumber(_minutes.text) ?? 0,
         active: _active,
+        optionGroups: [
+          for (final g in _groups)
+            if (g.name.text.trim().isNotEmpty) g.build(),
+        ],
+        components: [
+          for (final c in _components) ?c.build(),
+        ],
       );
 
   Future<bool> _save() async {
     if (!_formKey.currentState!.validate()) return false;
+    if (_components.any((c) => c.ref != null && c.build() == null)) {
+      showSnack(context, 'Escribe la cantidad de cada cosa que lleva además, o quítala');
+      return false;
+    }
+    for (final g in _groups) {
+      final name = g.name.text.trim();
+      final hasOptions = g.options.any((o) => o.name.text.trim().isNotEmpty);
+      if (name.isEmpty && hasOptions) {
+        showSnack(context, 'Ponle nombre al grupo de opciones (Relleno, Cubierta…)');
+        return false;
+      }
+      if (name.isNotEmpty && !hasOptions) {
+        showSnack(context, 'Agrega al menos una opción a «$name», o quita el grupo');
+        return false;
+      }
+    }
     await StoreScope.read(context).saveProduct(_build());
     return true;
   }
@@ -249,6 +407,7 @@ class _ProductFormState extends State<_ProductForm> {
 
     return FormDialog(
       title: _p == null ? 'Nuevo producto' : 'Editar producto',
+      width: 820,
       onSave: _save,
       child: Form(
         key: _formKey,
@@ -328,9 +487,9 @@ class _ProductFormState extends State<_ProductForm> {
                     controller: _extra,
                     inputFormatters: digits,
                     decoration: const InputDecoration(
-                        labelText: 'Costo extra',
+                        labelText: 'Otros costos',
                         prefixText: '\$ ',
-                        helperText: 'Caja, base, topper'),
+                        helperText: 'Topper, cinta… (no descuenta inventario)'),
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
@@ -349,6 +508,10 @@ class _ProductFormState extends State<_ProductForm> {
               ),
               onChanged: (_) => setState(() {}),
             ),
+            const SizedBox(height: 16),
+            _componentsEditor(store),
+            const SizedBox(height: 16),
+            _optionsEditor(store),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _active,
@@ -362,7 +525,8 @@ class _ProductFormState extends State<_ProductForm> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: detail == null || cost == null
-                  ? const Text('Elige una receta para calcular el costo y el margen.')
+                  ? const Text('Elige una receta (o agrega lo que lleva) para calcular '
+                      'el costo y el margen.')
                   : Wrap(
                       spacing: 20,
                       runSpacing: 6,
@@ -386,5 +550,330 @@ class _ProductFormState extends State<_ProductForm> {
         ),
       ),
     );
+  }
+
+  /// «Lleva además»: ingredientes o recetas en cantidad fija por unidad.
+  Widget _componentsEditor(AppStore store) {
+    final refs = <String, String>{
+      for (final r in store.recipeList)
+        if (r.id != _recipeId) 'r:${r.id}': '📖 ${r.name}',
+      for (final i in store.ingredientList) 'i:${i.id}': i.name,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Lleva además (cantidad fija por unidad)',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        const Text(
+          'Lo que no crece con las porciones: la caja y la base de este tamaño, '
+          'el chantilly que lleva siempre… Se suma al costo con su precio y se '
+          'descuenta del inventario al preparar.',
+          style: TextStyle(fontSize: 12.5, color: KekiColors.text2),
+        ),
+        const SizedBox(height: 10),
+        for (final c in _components)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 4,
+                  child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: refs.containsKey(c.ref) ? c.ref : null,
+                    decoration: InputDecoration(
+                      labelText: 'Ingrediente o receta',
+                      helperText: _componentCostText(c, store),
+                    ),
+                    items: [
+                      for (final e in refs.entries)
+                        DropdownMenuItem(
+                            value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: (v) => setState(() {
+                      c.ref = v;
+                      // Unidad por defecto: la del ingrediente, o lo que rinde la receta.
+                      if (c.isRecipe) {
+                        final r = store.recipes[c.id];
+                        c.unit = r != null && r.yieldQty > 0 ? r.yieldUnit : Unit.unidad;
+                      } else {
+                        final i = store.ingredients[c.id];
+                        if (i != null && i.toStockUnit(1, c.unit) == null) c.unit = i.unit;
+                      }
+                    }),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 100,
+                  child: TextField(
+                    controller: c.qty,
+                    decoration: const InputDecoration(labelText: 'Cantidad'),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 110,
+                  child: DropdownButtonFormField<Unit>(
+                    key: ValueKey('${c.ref}-${c.unit}'),
+                    isExpanded: true,
+                    initialValue: c.unit,
+                    decoration: const InputDecoration(labelText: 'Unidad'),
+                    items: [
+                      for (final u in Unit.values)
+                        DropdownMenuItem(
+                            value: u,
+                            child: Text(c.isRecipe && u == Unit.unidad ? 'receta' : u.symbol)),
+                    ],
+                    onChanged: (u) => setState(() => c.unit = u ?? c.unit),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Quitar',
+                  onPressed: () => setState(() {
+                    _components.remove(c);
+                    _removed.add(c);
+                  }),
+                  icon: const Icon(Icons.close, size: 18, color: KekiColors.text2),
+                ),
+              ],
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _components.add(_ComponentDraft())),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Agregar caja, base, chantilly…'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// «Costo $2.500» de una línea de «lleva además», o qué le falta.
+  String? _componentCostText(_ComponentDraft c, AppStore store) {
+    final item = c.build();
+    if (item == null) return null;
+    final cost = componentCost(item, store.recipes, store.ingredients);
+    if (cost != null) return 'Costo ${cop(cost)}';
+    return c.isRecipe
+        ? 'Esa receta no dice cuánto rinde en ${c.unit.plural}: úsala en «receta»'
+        : 'No se puede pasar a la unidad del ingrediente';
+  }
+
+  /// Grupos de opciones (relleno, cubierta…) con sus opciones.
+  Widget _optionsEditor(AppStore store) {
+    final refs = <String, String>{
+      for (final r in store.recipeList) 'r:${r.id}': '📖 ${r.name}',
+      for (final i in store.ingredientList) 'i:${i.id}': i.name,
+    };
+    final others = store.productList
+        .where((p) => p.id != _id && p.optionGroups.isNotEmpty)
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text('Opciones que se escogen en el pedido',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            ),
+            if (others.isNotEmpty)
+              PopupMenuButton<Product>(
+                tooltip: 'Copiar opciones de otro producto',
+                onSelected: (p) => setState(() {
+                  for (final g in p.optionGroups) {
+                    _groups.add(_GroupDraft(g, true));
+                  }
+                }),
+                itemBuilder: (_) => [
+                  for (final p in others) PopupMenuItem(value: p, child: Text(p.name)),
+                ],
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.copy_outlined, size: 16, color: KekiColors.blueDeep),
+                      SizedBox(width: 6),
+                      Text('Copiar de…', style: TextStyle(color: KekiColors.blueDeep)),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Ej.: Relleno (opcional) con Arequipe, Frutos rojos…; Cubierta '
+          '(obligatoria) con Chantilly, Ganache… Indica cuánto lleva una unidad '
+          'de este producto; la receta o el ingrediente de cada opción se suma '
+          'al costo y se descuenta del inventario.',
+          style: TextStyle(fontSize: 12.5, color: KekiColors.text2),
+        ),
+        const SizedBox(height: 10),
+        for (final g in _groups) _groupCard(g, refs, store),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _groups.add(_GroupDraft()..options.add(_OptionDraft()))),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Agregar grupo (Relleno, Cubierta…)'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _groupCard(_GroupDraft g, Map<String, String> refs, AppStore store) {
+    final group = g.build();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(12, 12, 4, 8),
+      decoration: BoxDecoration(
+        border: Border.all(color: KekiColors.border),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: g.name,
+                  decoration: const InputDecoration(labelText: 'Grupo', hintText: 'Relleno'),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: g.qty,
+                  decoration: const InputDecoration(
+                      labelText: 'Lleva por unidad', hintText: '300'),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 110,
+                child: DropdownButtonFormField<Unit>(
+                  isExpanded: true,
+                  initialValue: g.unit,
+                  decoration: const InputDecoration(labelText: 'Unidad'),
+                  items: [
+                    for (final u in Unit.values)
+                      DropdownMenuItem(
+                          value: u, child: Text(u == Unit.unidad ? 'und / receta' : u.symbol)),
+                  ],
+                  onChanged: (u) => setState(() => g.unit = u ?? g.unit),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                children: [
+                  Switch(
+                    value: g.required,
+                    onChanged: (v) => setState(() => g.required = v),
+                  ),
+                  const Text('Obligatorio', style: TextStyle(fontSize: 11)),
+                ],
+              ),
+              IconButton(
+                tooltip: 'Quitar grupo',
+                onPressed: () => setState(() {
+                  _groups.remove(g);
+                  _removed.add(g);
+                }),
+                icon: const Icon(Icons.delete_outline, size: 20, color: KekiColors.red),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final o in g.options)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6, left: 16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: o.name,
+                      decoration:
+                          const InputDecoration(labelText: 'Opción', hintText: 'Arequipe'),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 4,
+                    child: DropdownButtonFormField<String?>(
+                      isExpanded: true,
+                      initialValue: refs.containsKey(o.ref) ? o.ref : null,
+                      decoration: InputDecoration(
+                        labelText: 'Sale de (receta o ingrediente)',
+                        helperText: _optionCostText(group, o, store),
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                            value: null, child: Text('Nada (sin costo)')),
+                        for (final e in refs.entries)
+                          DropdownMenuItem<String?>(
+                              value: e.key,
+                              child: Text(e.value, overflow: TextOverflow.ellipsis)),
+                      ],
+                      onChanged: (v) => setState(() => o.ref = v),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 120,
+                    child: TextField(
+                      controller: o.extra,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                          labelText: 'Adicional', prefixText: '+\$ ', hintText: '0'),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Quitar opción',
+                    onPressed: () => setState(() {
+                      g.options.remove(o);
+                      _removed.add(o);
+                    }),
+                    icon: const Icon(Icons.close, size: 18, color: KekiColors.text2),
+                  ),
+                ],
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => setState(() => g.options.add(_OptionDraft())),
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('Opción'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// «Costo $2.100 por unidad» de una opción, o el problema si no se puede.
+  String? _optionCostText(OptionGroup g, _OptionDraft o, AppStore store) {
+    if (o.ref == null) return null;
+    if (g.qty <= 0) return 'Escribe cuánto lleva por unidad';
+    final c = choiceCost(OrderChoice.of(g, o.build()), store.recipes, store.ingredients);
+    return c == null ? 'No se puede calcular (revisa la unidad)' : 'Costo ${cop(c)} por unidad';
   }
 }

@@ -45,7 +45,10 @@ String whatsappText(Order order, WhatsappMessage kind, String business) {
         '$hello Te confirmamos tu pedido #${order.number} en $business 🧁',
         '',
         for (final i in order.items)
-          '• ${i.qty}× ${i.name}${i.notes.isEmpty ? '' : ' (${i.notes})'}',
+          '• ${i.qty}× ${i.name}${[
+            if (i.choices.isNotEmpty) i.choicesText,
+            if (i.notes.isNotEmpty) i.notes,
+          ].map((t) => ' ($t)').join()}',
         '',
         order.delivery
             ? 'Entrega a domicilio el $when en ${order.address}.'

@@ -2,9 +2,12 @@
 // llaman a estos métodos; el Store guarda cada cambio en [Storage] y avisa a
 // la interfaz con notifyListeners().
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../logic/costing.dart';
+import '../logic/invoice.dart';
 import '../models/models.dart';
 import 'sample_data.dart';
 import 'storage.dart';
@@ -19,9 +22,19 @@ const int kBackupVersion = 3;
 const int kBackupReminderDays = 7;
 
 class AppStore extends ChangeNotifier {
-  AppStore(this._storage);
+  AppStore(this._storage, {this.onSignOut, this.account});
 
   final Storage _storage;
+  StreamSubscription<CollectionChange>? _changesSub;
+
+  /// Cerrar sesión (solo en la versión en la nube).
+  final Future<void> Function()? onSignOut;
+
+  /// Correo de la cuenta con la que se entró (solo en la nube).
+  final String? account;
+
+  /// Errores al guardar (por ejemplo, sin permiso), para mostrarlos.
+  Stream<String> get errors => _storage.errors;
 
   final Map<String, Ingredient> ingredients = {};
   final Map<String, StockMovement> movements = {};
@@ -35,6 +48,10 @@ class AppStore extends ChangeNotifier {
   /// Valor de la hora de trabajo y costos indirectos (Ajustes › Costos).
   CostSettings costSettings = CostSettings.none;
 
+  /// Correcciones de facturas: descripción normalizada → ingrediente y
+  /// presentación, para reconocerla la próxima vez.
+  final Map<String, InvoiceMatch> invoiceMatches = {};
+
   /// Cuándo se descargó el último respaldo (`null` = nunca).
   DateTime? lastBackup;
   int _nextOrderNumber = 1;
@@ -44,29 +61,63 @@ class AppStore extends ChangeNotifier {
   // Carga
   // -------------------------------------------------------------------------
 
-  /// Lee todo del almacenamiento.
+  /// Lee todo del almacenamiento y queda escuchando los cambios (también
+  /// los que se hacen desde otro dispositivo).
   Future<void> load() async {
     final all = await _storage.loadAll();
     _fill(all);
     loaded = true;
+    await _changesSub?.cancel();
+    _changesSub = _storage.changes.listen((c) {
+      _apply(c.collection, c.docs);
+      notifyListeners();
+    });
     notifyListeners();
   }
 
-  void _fill(Map<String, Map<String, Map<String, dynamic>>> all) {
-    void each<T>(String c, Map<String, T> target, T Function(Map<String, dynamic>) f) {
+  @override
+  void dispose() {
+    _changesSub?.cancel();
+    super.dispose();
+  }
+
+  void _fill(AllDocs all) {
+    for (final c in kCollections) {
+      _apply(c, all[c] ?? const {});
+    }
+  }
+
+  /// Reemplaza en memoria la colección [c] con [docs].
+  void _apply(String c, Map<String, Map<String, dynamic>> docs) {
+    void each<T>(Map<String, T> target, T Function(Map<String, dynamic>) f) {
       target.clear();
-      for (final e in (all[c] ?? const {}).entries) {
+      for (final e in docs.entries) {
         target[e.key] = f(e.value);
       }
     }
 
-    each('ingredientes', ingredients, Ingredient.fromMap);
-    each('movimientos', movements, StockMovement.fromMap);
-    each('recetas', recipes, Recipe.fromMap);
-    each('productos', products, Product.fromMap);
-    each('pedidos', orders, Order.fromMap);
-    each('gastos', expenses, Expense.fromMap);
-    final settings = all['ajustes']?['general'];
+    switch (c) {
+      case 'ingredientes':
+        each(ingredients, Ingredient.fromMap);
+      case 'movimientos':
+        each(movements, StockMovement.fromMap);
+      case 'recetas':
+        each(recipes, Recipe.fromMap);
+      case 'productos':
+        each(products, Product.fromMap);
+      case 'pedidos':
+        each(orders, Order.fromMap);
+        // Un pedido creado en otro dispositivo no debe repetir número.
+        final maxNumber = orders.values.fold(0, (m, o) => o.number > m ? o.number : m);
+        if (_nextOrderNumber <= maxNumber) _nextOrderNumber = maxNumber + 1;
+      case 'gastos':
+        each(expenses, Expense.fromMap);
+      case 'ajustes':
+        _applySettings(docs['general']);
+    }
+  }
+
+  void _applySettings(Map<String, dynamic>? settings) {
     businessName = settings?['negocio'] as String? ?? 'Keki Keki';
     costSettings = CostSettings(
       hourlyRate: (settings?['valorHora'] as num?)?.round() ?? 0,
@@ -74,8 +125,16 @@ class AppStore extends ChangeNotifier {
     );
     final backup = settings?['ultimoRespaldo'];
     lastBackup = backup is String ? DateTime.tryParse(backup) : null;
+    invoiceMatches
+      ..clear()
+      ..addAll({
+        for (final e in ((settings?['equivalencias'] as Map?) ?? const {}).entries)
+          e.key as String: InvoiceMatch.fromMap(Map<String, dynamic>.from(e.value as Map)),
+      });
     final maxNumber = orders.values.fold(0, (m, o) => o.number > m ? o.number : m);
-    _nextOrderNumber = (settings?['siguientePedido'] as num?)?.toInt() ?? maxNumber + 1;
+    final saved = (settings?['siguientePedido'] as num?)?.toInt() ?? maxNumber + 1;
+    // Nunca retrocede: otro dispositivo pudo haber usado ya ese número.
+    if (saved > _nextOrderNumber) _nextOrderNumber = saved;
     if (_nextOrderNumber <= maxNumber) _nextOrderNumber = maxNumber + 1;
   }
 
@@ -85,6 +144,7 @@ class AppStore extends ChangeNotifier {
         'valorHora': costSettings.hourlyRate,
         'indirectos': costSettings.overheadRate,
         if (lastBackup != null) 'ultimoRespaldo': lastBackup!.toIso8601String(),
+        'equivalencias': {for (final e in invoiceMatches.entries) e.key: e.value.toMap()},
       });
 
   Future<void> setCostSettings(CostSettings s) async {
@@ -168,12 +228,21 @@ class AppStore extends ChangeNotifier {
   double? costOfProduct(Product p) =>
       productCost(p, recipes, ingredients, costSettings);
 
+  /// Costo de una unidad de una línea de pedido (producto y opciones).
+  double? costOfLine(OrderItem line) =>
+      lineUnitCost(line, products, recipes, ingredients, costSettings);
+
   ProductCost? costDetailOf(Product p) =>
       productCostDetail(p, recipes, ingredients, costSettings);
 
   /// Productos que usan la receta [recipeId].
   List<Product> productsUsing(String recipeId) =>
       products.values.where((p) => p.recipeId == recipeId).toList();
+
+  /// Productos que llevan [id] (ingrediente o receta) en «lleva además».
+  List<Product> productsWithComponent(String id) => products.values
+      .where((p) => p.components.any((c) => c.ingredientId == id || c.recipeId == id))
+      .toList();
 
   /// Recetas que usan el ingrediente [ingredientId].
   List<Recipe> recipesUsing(String ingredientId) => recipes.values
@@ -405,6 +474,66 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Registra las líneas revisadas de una factura como compras: cada una
+  /// suma al inventario y queda como gasto. Si se compró una presentación a
+  /// otro precio, se actualiza; las presentaciones nuevas se agregan al
+  /// ingrediente. Recuerda cada descripción para la próxima factura.
+  /// Devuelve las descripciones que no se pudieron registrar.
+  Future<List<String>> importInvoice({
+    required List<InvoicePurchase> rows,
+    required DateTime date,
+    String supplier = '',
+    String number = '',
+  }) async {
+    final skipped = <String>[];
+    for (final row in rows) {
+      var ing = ingredients[row.ingredientId];
+      if (ing == null || row.amount <= 0) {
+        skipped.add(row.description);
+        continue;
+      }
+      Presentation? pres;
+      final perPack = row.packs > 0 ? (row.amount / row.packs).round() : row.amount;
+      if (row.newPresentation != null) {
+        pres = row.newPresentation!.copyWith(
+            price: perPack,
+            store: row.newPresentation!.store.isEmpty ? supplier : row.newPresentation!.store);
+        ing = ing.copyWith(presentations: [...ing.presentations, pres]);
+        await saveIngredient(ing);
+      } else if (row.presentationId != null) {
+        pres = ing.presentations.where((p) => p.id == row.presentationId).firstOrNull;
+        if (pres != null && pres.price != perPack) {
+          pres = pres.copyWith(price: perPack);
+          ing = ing.copyWith(presentations: [
+            for (final p in ing.presentations) p.id == pres.id ? pres : p,
+          ]);
+          await saveIngredient(ing);
+        }
+      }
+      final qty = pres != null ? pres.qty * row.packs : row.qty;
+      final unit = pres != null ? pres.unit : row.unit;
+      if (qty <= 0 || ing.toStockUnit(qty, unit) == null) {
+        skipped.add(row.description);
+        continue;
+      }
+      await saveExpense(Expense(
+        id: newId(),
+        date: date,
+        category: 'Ingredientes',
+        description: number.isEmpty ? row.description : '${row.description} · Factura $number',
+        amount: row.amount,
+        supplier: supplier,
+        ingredientId: ing.id,
+        qty: qty,
+        unit: unit,
+      ));
+      invoiceMatches[normalize(row.description)] = InvoiceMatch(ing.id, pres?.id);
+    }
+    await _saveSettings();
+    notifyListeners();
+    return skipped;
+  }
+
   Future<void> deleteExpense(String id) async {
     final e = expenses[id];
     if (e == null) return;
@@ -439,6 +568,7 @@ class AppStore extends ChangeNotifier {
         'valorHora': costSettings.hourlyRate,
         'indirectos': costSettings.overheadRate,
         'ultimoRespaldo': when,
+        'equivalencias': {for (final e in invoiceMatches.entries) e.key: e.value.toMap()},
       },
       'ingredientes': [for (final i in ingredients.values) i.toMap()],
       'movimientos': [for (final m in movements.values) m.toMap()],
@@ -466,18 +596,15 @@ class AppStore extends ChangeNotifier {
     }
     all['ajustes']!['general'] =
         Map<String, dynamic>.from(data['ajustes'] as Map? ?? const {});
-    await _storage.clear();
-    for (final c in all.entries) {
-      for (final d in c.value.entries) {
-        await _storage.put(c.key, d.key, d.value);
-      }
-    }
+    _nextOrderNumber = 1;
+    await _storage.replaceAll(all);
     _fill(all);
     notifyListeners();
   }
 
   /// Borra todo.
   Future<void> clearAll() async {
+    _nextOrderNumber = 1;
     await _storage.clear();
     _fill({});
     notifyListeners();

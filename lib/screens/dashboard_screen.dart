@@ -10,6 +10,7 @@ import '../models/models.dart';
 import '../widgets/common.dart';
 import 'order_form.dart';
 import 'settings_screen.dart';
+import 'shopping_screen.dart';
 import 'shell.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -109,9 +110,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                        '${backupStatus(store.lastBackup)} Tus datos solo viven en '
-                        'este navegador: descarga una copia y guárdala en Drive o '
-                        'en una memoria.'),
+                        '${backupStatus(store.lastBackup)} Lo que se borra por error '
+                        'se borra en todos tus dispositivos: descarga una copia y '
+                        'guárdala en Drive o en una memoria.'),
                   ),
                   const SizedBox(width: 12),
                   FilledButton.icon(
@@ -186,8 +187,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               SectionCard(
                 title: 'Por comprar',
                 trailing: TextButton(
-                  onPressed: () => ShellNav.goTo(context, Section.inventario),
-                  child: const Text('Ingredientes'),
+                  onPressed: () => showShoppingList(context),
+                  child: const Text('Lista de compras'),
                 ),
                 child: store.lowStock.isEmpty
                     ? const Text('Todo el inventario está sobre el mínimo.',

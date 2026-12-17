@@ -197,24 +197,68 @@ class ProductCost {
     required this.overhead,
     required this.extra,
     required this.labor,
+    this.fixed = 0,
   });
 
   /// Ingredientes: las porciones que usa de su receta.
   final double ingredients;
 
-  /// Gas, luz y demás: un porcentaje de [ingredients].
+  /// Gas, luz y demás: un porcentaje de lo que se cocina (la receta y las
+  /// recetas que lleva además; no la caja ni la base).
   final double overhead;
 
-  /// Empaque, base, topper ([Product.extraCost]).
+  /// Lo que lleva además en cantidad fija ([Product.components]): caja,
+  /// base, chantilly…
+  final double fixed;
+
+  /// Otros costos sin inventario: topper, cinta… ([Product.extraCost]).
   final double extra;
 
   /// Mano de obra: minutos de trabajo × valor por hora.
   final double labor;
 
-  double get total => ingredients + overhead + extra + labor;
+  double get total => ingredients + overhead + fixed + extra + labor;
 }
 
-/// Costo por partes de una unidad de [product], o `null` si no tiene receta.
+/// Costo de una cantidad fija de una receta ([recipeId]: en `unidad` son
+/// recetas completas; en peso o volumen, según lo que rinde) o de un
+/// ingrediente ([ingredientId]). `null` si no se puede calcular.
+double? fixedItemCost({
+  String? recipeId,
+  String? ingredientId,
+  required double qty,
+  required Unit unit,
+  required Map<String, Recipe> recipes,
+  required Map<String, Ingredient> ingredients,
+}) {
+  if (recipeId != null) {
+    final sub = recipes[recipeId];
+    final batches = sub == null ? null : recipeBatches(sub, qty, unit);
+    if (batches == null) return null;
+    return batches * recipeCost(sub!, ingredients, recipes).total;
+  }
+  final ing = ingredients[ingredientId];
+  final q = ing?.toStockUnit(qty, unit);
+  return q == null ? null : q * ing!.unitCost;
+}
+
+/// Costo de una línea de «lleva además» de un producto.
+double? componentCost(
+  RecipeItem c,
+  Map<String, Recipe> recipes,
+  Map<String, Ingredient> ingredients,
+) =>
+    fixedItemCost(
+      recipeId: c.recipeId,
+      ingredientId: c.isRecipe ? null : c.ingredientId,
+      qty: c.qty,
+      unit: c.unit,
+      recipes: recipes,
+      ingredients: ingredients,
+    );
+
+/// Costo por partes de una unidad de [product], o `null` si no tiene ni
+/// receta ni nada en «lleva además».
 ProductCost? productCostDetail(
   Product product,
   Map<String, Recipe> recipes,
@@ -222,11 +266,21 @@ ProductCost? productCostDetail(
   CostSettings settings = CostSettings.none,
 ]) {
   final recipe = recipes[product.recipeId];
-  if (recipe == null) return null;
-  final base = recipeCost(recipe, ingredients, recipes).perPortion * product.portions;
+  if (recipe == null && product.components.isEmpty) return null;
+  final base = recipe == null
+      ? 0.0
+      : recipeCost(recipe, ingredients, recipes).perPortion * product.portions;
+  var fixed = 0.0;
+  var cooked = 0.0;
+  for (final c in product.components) {
+    final cost = componentCost(c, recipes, ingredients) ?? 0;
+    fixed += cost;
+    if (c.isRecipe) cooked += cost;
+  }
   return ProductCost(
     ingredients: base,
-    overhead: base * settings.overheadRate,
+    overhead: (base + cooked) * settings.overheadRate,
+    fixed: fixed,
     extra: product.extraCost.toDouble(),
     labor: product.laborMinutes / 60 * settings.hourlyRate,
   );
@@ -241,6 +295,47 @@ double? productCost(
   CostSettings settings = CostSettings.none,
 ]) =>
     productCostDetail(product, recipes, ingredients, settings)?.total;
+
+/// Costo de la opción [c] para una unidad del producto: su receta o su
+/// ingrediente en la cantidad del grupo. 0 si la opción no tiene ni receta
+/// ni ingrediente; `null` si no se puede calcular (receta borrada, receta en
+/// gramos sin rendimiento, unidades que no se convierten).
+double? choiceCost(
+  OrderChoice c,
+  Map<String, Recipe> recipes,
+  Map<String, Ingredient> ingredients,
+) {
+  if (c.recipeId == null && c.ingredientId == null) return 0;
+  return fixedItemCost(
+    recipeId: c.recipeId,
+    ingredientId: c.ingredientId,
+    qty: c.qty,
+    unit: c.unit,
+    recipes: recipes,
+    ingredients: ingredients,
+  );
+}
+
+/// Costo de una unidad de [line]: el del producto más las opciones
+/// escogidas (a las que también se les suman los indirectos). `null` si el
+/// producto no existe o no tiene receta.
+double? lineUnitCost(
+  OrderItem line,
+  Map<String, Product> products,
+  Map<String, Recipe> recipes,
+  Map<String, Ingredient> ingredients, [
+  CostSettings settings = CostSettings.none,
+]) {
+  final product = products[line.productId];
+  if (product == null) return null;
+  final base = productCost(product, recipes, ingredients, settings);
+  if (base == null) return null;
+  var extra = 0.0;
+  for (final c in line.choices) {
+    extra += choiceCost(c, recipes, ingredients) ?? 0;
+  }
+  return base + extra * (1 + settings.overheadRate);
+}
 
 /// Margen de ganancia sobre el precio (0,35 = 35 %), o `null` sin costo.
 double? margin(int price, double? cost) =>
@@ -269,12 +364,35 @@ Map<String, double> ingredientNeeds(
     for (final line in order.items) {
       final product = products[line.productId];
       final recipe = recipes[product?.recipeId];
-      if (product == null || recipe == null) continue;
-      final factor = scaleFactor(recipe, product.portions * line.qty);
-      _addNeeds(recipe, factor, recipes, ingredients, needs, {});
+      if (product != null && recipe != null) {
+        final factor = scaleFactor(recipe, product.portions * line.qty);
+        _addNeeds(recipe, factor, recipes, ingredients, needs, {});
+      }
+      // Lo que lleva además en cantidad fija: caja, base, chantilly…
+      for (final c in product?.components ?? const <RecipeItem>[]) {
+        _addFixed(c.recipeId, c.isRecipe ? null : c.ingredientId, c.qty * line.qty, c.unit,
+            recipes, ingredients, needs);
+      }
+      // El relleno, la cubierta… que se escogieron en el pedido.
+      for (final c in line.choices) {
+        _addFixed(c.recipeId, c.ingredientId, c.qty * line.qty, c.unit, recipes, ingredients, needs);
+      }
     }
   }
   return needs;
+}
+
+/// Suma a [needs] una cantidad fija de una receta o de un ingrediente.
+void _addFixed(String? recipeId, String? ingredientId, double qty, Unit unit,
+    Map<String, Recipe> recipes, Map<String, Ingredient> ingredients, Map<String, double> needs) {
+  if (recipeId != null) {
+    final sub = recipes[recipeId];
+    final batches = sub == null ? null : recipeBatches(sub, qty, unit);
+    if (batches != null) _addNeeds(sub!, batches, recipes, ingredients, needs, {});
+  } else if (ingredientId != null && ingredientId.isNotEmpty) {
+    final q = ingredients[ingredientId]?.toStockUnit(qty, unit);
+    if (q != null) needs[ingredientId] = (needs[ingredientId] ?? 0) + q;
+  }
 }
 
 /// Suma a [needs] los ingredientes de [recipe] multiplicada por [factor].

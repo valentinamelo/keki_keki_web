@@ -1,5 +1,28 @@
 # Cambios
 
+## v1.3.0 — 2026-12-17
+
+**Nuevo**
+
+- **En la nube y en tiempo real:** el panel se publica en internet (Firebase
+  Hosting) y guarda los datos en Cloud Firestore. Se abre desde el celular o el
+  computador y lo que se guarda en uno aparece al instante en el otro. Sin
+  internet se sigue trabajando y los cambios se suben al volver la conexión.
+- **Inicio de sesión** con correo y clave, y «Olvidé mi clave». Solo entra la
+  cuenta de la dueña (reglas de `firestore.rules`). **Ajustes › Cuenta** muestra
+  la cuenta y permite cerrar sesión.
+- **`publicar_panel.command`:** revisa, compila y publica con un doble clic.
+- **Lo que lleva además** cada producto en cantidad fija (caja, base, chantilly),
+  con su costo y su descuento del inventario.
+- **Importar facturas:** XML de la DIAN o foto leída sin internet, con revisión
+  antes de guardar.
+
+**Datos**
+
+- Los datos ya no viven en el navegador: se pasan a la nube descargando un
+  respaldo en la versión anterior y restaurándolo en esta (ver README). El
+  formato del respaldo no cambia.
+
 ## v1.2.0 — 2026-11-29
 
 **Nuevo**

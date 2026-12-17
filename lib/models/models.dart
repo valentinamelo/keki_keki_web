@@ -1,6 +1,6 @@
 // Modelos del panel: ingredientes, recetas, productos, pedidos, gastos y
 // movimientos de inventario. Cada uno se convierte a/desde un mapa JSON para
-// guardarlo en el navegador y para el respaldo.
+// guardarlo en la nube (Firestore) y para el respaldo.
 
 import 'dart:math';
 
@@ -404,6 +404,87 @@ class Recipe {
       );
 }
 
+/// Una opción de un grupo: «Arequipe» en Relleno, «Ganache» en Cubierta.
+/// Puede salir de una receta o de un ingrediente (para el costo y el
+/// inventario) y tener un valor adicional para el cliente.
+class ProductOption {
+  const ProductOption({
+    required this.id,
+    required this.name,
+    this.recipeId,
+    this.ingredientId,
+    this.extraPrice = 0,
+  });
+
+  final String id;
+  final String name;
+  final String? recipeId;
+  final String? ingredientId;
+
+  /// Lo que se le suma al precio del producto (0 = sin costo adicional).
+  final int extraPrice;
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'nombre': name,
+        'recetaId': recipeId,
+        'ingredienteId': ingredientId,
+        'adicional': extraPrice,
+      };
+
+  factory ProductOption.fromMap(Map<String, dynamic> m) => ProductOption(
+        id: m['id'] as String? ?? newId(),
+        name: m['nombre'] as String? ?? '',
+        recipeId: m['recetaId'] as String?,
+        ingredientId: m['ingredienteId'] as String?,
+        extraPrice: _i(m['adicional']),
+      );
+}
+
+/// Grupo de opciones de un producto: Relleno, Cubierta… Cada unidad del
+/// producto lleva [qty] [unit] de la opción elegida (300 g de relleno; en
+/// `unidad` y con receta, recetas completas).
+class OptionGroup {
+  const OptionGroup({
+    required this.id,
+    required this.name,
+    this.required = false,
+    this.qty = 0,
+    this.unit = Unit.g,
+    this.options = const [],
+  });
+
+  final String id;
+  final String name;
+
+  /// Si hay que escoger una opción; si no, se puede pedir «sin».
+  final bool required;
+  final double qty;
+  final Unit unit;
+  final List<ProductOption> options;
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'nombre': name,
+        'obligatorio': required,
+        'cantidad': qty,
+        'unidad': unit.name,
+        'opciones': [for (final o in options) o.toMap()],
+      };
+
+  factory OptionGroup.fromMap(Map<String, dynamic> m) => OptionGroup(
+        id: m['id'] as String? ?? newId(),
+        name: m['nombre'] as String? ?? '',
+        required: m['obligatorio'] as bool? ?? false,
+        qty: _d(m['cantidad']),
+        unit: Unit.fromName(m['unidad']),
+        options: [
+          for (final o in (m['opciones'] as List? ?? const []))
+            ProductOption.fromMap(Map<String, dynamic>.from(o as Map)),
+        ],
+      );
+}
+
 /// Lo que se vende. Si tiene [recipeId], una unidad del producto usa
 /// [portions] porciones de esa receta (una torta de 20 personas = 20
 /// porciones), y eso permite calcular su costo y descontar el inventario.
@@ -418,6 +499,8 @@ class Product {
     this.extraCost = 0,
     this.laborMinutes = 0,
     this.active = true,
+    this.optionGroups = const [],
+    this.components = const [],
   });
 
   final String id;
@@ -434,6 +517,14 @@ class Product {
   final double laborMinutes;
   final bool active;
 
+  /// Opciones que se escogen en cada pedido (relleno, cubierta…).
+  final List<OptionGroup> optionGroups;
+
+  /// Lo que lleva cada unidad además de su receta, en cantidad fija (no
+  /// depende de las porciones): la caja, la base, 250 g de chantilly…
+  /// Ingredientes o recetas, como las líneas de una receta.
+  final List<RecipeItem> components;
+
   Product copyWith({
     String? name,
     int? price,
@@ -444,6 +535,8 @@ class Product {
     int? extraCost,
     double? laborMinutes,
     bool? active,
+    List<OptionGroup>? optionGroups,
+    List<RecipeItem>? components,
   }) =>
       Product(
         id: id,
@@ -455,6 +548,8 @@ class Product {
         extraCost: extraCost ?? this.extraCost,
         laborMinutes: laborMinutes ?? this.laborMinutes,
         active: active ?? this.active,
+        optionGroups: optionGroups ?? this.optionGroups,
+        components: components ?? this.components,
       );
 
   Map<String, dynamic> toMap() => {
@@ -467,6 +562,8 @@ class Product {
         'costoExtra': extraCost,
         'minutosTrabajo': laborMinutes,
         'activo': active,
+        'opciones': [for (final g in optionGroups) g.toMap()],
+        'componentes': [for (final c in components) c.toMap()],
       };
 
   factory Product.fromMap(Map<String, dynamic> m) => Product(
@@ -479,6 +576,14 @@ class Product {
         extraCost: _i(m['costoExtra']),
         laborMinutes: _d(m['minutosTrabajo']),
         active: m['activo'] as bool? ?? true,
+        optionGroups: [
+          for (final g in (m['opciones'] as List? ?? const []))
+            OptionGroup.fromMap(Map<String, dynamic>.from(g as Map)),
+        ],
+        components: [
+          for (final c in (m['componentes'] as List? ?? const []))
+            RecipeItem.fromMap(Map<String, dynamic>.from(c as Map)),
+        ],
       );
 }
 
@@ -581,6 +686,72 @@ class Payment {
       );
 }
 
+/// Opción escogida en una línea de pedido. Copia lo necesario (receta,
+/// cantidad, adicional) para que el pedido no cambie si después se edita el
+/// producto.
+class OrderChoice {
+  const OrderChoice({
+    required this.group,
+    required this.option,
+    this.groupId = '',
+    this.optionId = '',
+    this.recipeId,
+    this.ingredientId,
+    this.qty = 0,
+    this.unit = Unit.g,
+    this.extraPrice = 0,
+  });
+
+  /// Toma la opción [o] del grupo [g] tal como está hoy.
+  factory OrderChoice.of(OptionGroup g, ProductOption o) => OrderChoice(
+        groupId: g.id,
+        group: g.name,
+        optionId: o.id,
+        option: o.name,
+        recipeId: o.recipeId,
+        ingredientId: o.ingredientId,
+        qty: g.qty,
+        unit: g.unit,
+        extraPrice: o.extraPrice,
+      );
+
+  final String groupId;
+  final String group;
+  final String optionId;
+  final String option;
+  final String? recipeId;
+  final String? ingredientId;
+
+  /// Cantidad por unidad del producto.
+  final double qty;
+  final Unit unit;
+  final int extraPrice;
+
+  Map<String, dynamic> toMap() => {
+        'grupoId': groupId,
+        'grupo': group,
+        'opcionId': optionId,
+        'opcion': option,
+        'recetaId': recipeId,
+        'ingredienteId': ingredientId,
+        'cantidad': qty,
+        'unidad': unit.name,
+        'adicional': extraPrice,
+      };
+
+  factory OrderChoice.fromMap(Map<String, dynamic> m) => OrderChoice(
+        groupId: m['grupoId'] as String? ?? '',
+        group: m['grupo'] as String? ?? '',
+        optionId: m['opcionId'] as String? ?? '',
+        option: m['opcion'] as String? ?? '',
+        recipeId: m['recetaId'] as String?,
+        ingredientId: m['ingredienteId'] as String?,
+        qty: _d(m['cantidad']),
+        unit: Unit.fromName(m['unidad']),
+        extraPrice: _i(m['adicional']),
+      );
+}
+
 /// Línea de un pedido. Copia nombre y precio del producto para que el pedido
 /// no cambie si después se edita el catálogo.
 class OrderItem {
@@ -590,6 +761,7 @@ class OrderItem {
     required this.qty,
     required this.unitPrice,
     this.notes = '',
+    this.choices = const [],
   });
 
   final String? productId;
@@ -600,7 +772,14 @@ class OrderItem {
   /// Personalización: sabor, mensaje, decoración…
   final String notes;
 
+  /// Opciones escogidas (relleno, cubierta…). El [unitPrice] ya incluye sus
+  /// adicionales.
+  final List<OrderChoice> choices;
+
   int get subtotal => qty * unitPrice;
+
+  /// «Relleno: Arequipe · Cubierta: Chantilly» (vacío si no hay).
+  String get choicesText => choices.map((c) => '${c.group}: ${c.option}').join(' · ');
 
   Map<String, dynamic> toMap() => {
         'productoId': productId,
@@ -608,6 +787,7 @@ class OrderItem {
         'cantidad': qty,
         'precioUnitario': unitPrice,
         'notas': notes,
+        if (choices.isNotEmpty) 'opciones': [for (final c in choices) c.toMap()],
       };
 
   factory OrderItem.fromMap(Map<String, dynamic> m) => OrderItem(
@@ -616,6 +796,10 @@ class OrderItem {
         qty: _i(m['cantidad'], 1),
         unitPrice: _i(m['precioUnitario']),
         notes: m['notas'] as String? ?? '',
+        choices: [
+          for (final c in (m['opciones'] as List? ?? const []))
+            OrderChoice.fromMap(Map<String, dynamic>.from(c as Map)),
+        ],
       );
 }
 
