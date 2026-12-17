@@ -1,6 +1,6 @@
 // Modelos del panel: ingredientes, recetas, productos, pedidos, gastos y
 // movimientos de inventario. Cada uno se convierte a/desde un mapa JSON para
-// guardarlo en el navegador y para el respaldo.
+// guardarlo en la nube (Firestore) y para el respaldo.
 
 import 'dart:math';
 

@@ -1,0 +1,23 @@
+rules_version = '2';
+
+// Reglas de seguridad del panel de Keki Keki.
+// Solo la dueña puede leer y escribir. Su cuenta se identifica por el UID
+// (Firebase › Authentication › Users, columna «User UID»), escrito abajo en
+// esDuena(). Si cambia, se reemplaza ahí y se publica con publicar_panel.command.
+// Cualquier otra persona, aunque tenga cuenta, no ve nada.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function esDuena() {
+      return request.auth != null
+        && request.auth.uid in ['bzOr9p2qAENwy2KPIBmLaqWI6rx1'];
+    }
+
+    // Las colecciones del panel (lib/data/storage.dart, kCollections).
+    match /{coleccion}/{id} {
+      allow read, write: if esDuena()
+        && coleccion in ['ingredientes', 'movimientos', 'recetas', 'productos',
+                         'pedidos', 'gastos', 'ajustes'];
+    }
+  }
+}

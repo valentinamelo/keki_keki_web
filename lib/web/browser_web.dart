@@ -158,11 +158,3 @@ bool printHtml(String html) {
 /// Abre [url] en una pestaña nueva (por ejemplo, un chat de WhatsApp).
 /// Devuelve `false` si el navegador la bloqueó.
 bool openUrl(String url) => web.window.open(url, '_blank') != null;
-
-/// Pide al navegador que no borre los datos del panel cuando le falte
-/// espacio (almacenamiento persistente). Si no lo permite, no pasa nada.
-void requestPersistentStorage() {
-  try {
-    web.window.navigator.storage.persist();
-  } catch (_) {}
-}

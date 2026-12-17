@@ -2,6 +2,8 @@
 // llaman a estos métodos; el Store guarda cada cambio en [Storage] y avisa a
 // la interfaz con notifyListeners().
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../logic/costing.dart';
@@ -20,9 +22,19 @@ const int kBackupVersion = 3;
 const int kBackupReminderDays = 7;
 
 class AppStore extends ChangeNotifier {
-  AppStore(this._storage);
+  AppStore(this._storage, {this.onSignOut, this.account});
 
   final Storage _storage;
+  StreamSubscription<CollectionChange>? _changesSub;
+
+  /// Cerrar sesión (solo en la versión en la nube).
+  final Future<void> Function()? onSignOut;
+
+  /// Correo de la cuenta con la que se entró (solo en la nube).
+  final String? account;
+
+  /// Errores al guardar (por ejemplo, sin permiso), para mostrarlos.
+  Stream<String> get errors => _storage.errors;
 
   final Map<String, Ingredient> ingredients = {};
   final Map<String, StockMovement> movements = {};
@@ -49,29 +61,63 @@ class AppStore extends ChangeNotifier {
   // Carga
   // -------------------------------------------------------------------------
 
-  /// Lee todo del almacenamiento.
+  /// Lee todo del almacenamiento y queda escuchando los cambios (también
+  /// los que se hacen desde otro dispositivo).
   Future<void> load() async {
     final all = await _storage.loadAll();
     _fill(all);
     loaded = true;
+    await _changesSub?.cancel();
+    _changesSub = _storage.changes.listen((c) {
+      _apply(c.collection, c.docs);
+      notifyListeners();
+    });
     notifyListeners();
   }
 
-  void _fill(Map<String, Map<String, Map<String, dynamic>>> all) {
-    void each<T>(String c, Map<String, T> target, T Function(Map<String, dynamic>) f) {
+  @override
+  void dispose() {
+    _changesSub?.cancel();
+    super.dispose();
+  }
+
+  void _fill(AllDocs all) {
+    for (final c in kCollections) {
+      _apply(c, all[c] ?? const {});
+    }
+  }
+
+  /// Reemplaza en memoria la colección [c] con [docs].
+  void _apply(String c, Map<String, Map<String, dynamic>> docs) {
+    void each<T>(Map<String, T> target, T Function(Map<String, dynamic>) f) {
       target.clear();
-      for (final e in (all[c] ?? const {}).entries) {
+      for (final e in docs.entries) {
         target[e.key] = f(e.value);
       }
     }
 
-    each('ingredientes', ingredients, Ingredient.fromMap);
-    each('movimientos', movements, StockMovement.fromMap);
-    each('recetas', recipes, Recipe.fromMap);
-    each('productos', products, Product.fromMap);
-    each('pedidos', orders, Order.fromMap);
-    each('gastos', expenses, Expense.fromMap);
-    final settings = all['ajustes']?['general'];
+    switch (c) {
+      case 'ingredientes':
+        each(ingredients, Ingredient.fromMap);
+      case 'movimientos':
+        each(movements, StockMovement.fromMap);
+      case 'recetas':
+        each(recipes, Recipe.fromMap);
+      case 'productos':
+        each(products, Product.fromMap);
+      case 'pedidos':
+        each(orders, Order.fromMap);
+        // Un pedido creado en otro dispositivo no debe repetir número.
+        final maxNumber = orders.values.fold(0, (m, o) => o.number > m ? o.number : m);
+        if (_nextOrderNumber <= maxNumber) _nextOrderNumber = maxNumber + 1;
+      case 'gastos':
+        each(expenses, Expense.fromMap);
+      case 'ajustes':
+        _applySettings(docs['general']);
+    }
+  }
+
+  void _applySettings(Map<String, dynamic>? settings) {
     businessName = settings?['negocio'] as String? ?? 'Keki Keki';
     costSettings = CostSettings(
       hourlyRate: (settings?['valorHora'] as num?)?.round() ?? 0,
@@ -86,7 +132,9 @@ class AppStore extends ChangeNotifier {
           e.key as String: InvoiceMatch.fromMap(Map<String, dynamic>.from(e.value as Map)),
       });
     final maxNumber = orders.values.fold(0, (m, o) => o.number > m ? o.number : m);
-    _nextOrderNumber = (settings?['siguientePedido'] as num?)?.toInt() ?? maxNumber + 1;
+    final saved = (settings?['siguientePedido'] as num?)?.toInt() ?? maxNumber + 1;
+    // Nunca retrocede: otro dispositivo pudo haber usado ya ese número.
+    if (saved > _nextOrderNumber) _nextOrderNumber = saved;
     if (_nextOrderNumber <= maxNumber) _nextOrderNumber = maxNumber + 1;
   }
 
@@ -548,18 +596,15 @@ class AppStore extends ChangeNotifier {
     }
     all['ajustes']!['general'] =
         Map<String, dynamic>.from(data['ajustes'] as Map? ?? const {});
-    await _storage.clear();
-    for (final c in all.entries) {
-      for (final d in c.value.entries) {
-        await _storage.put(c.key, d.key, d.value);
-      }
-    }
+    _nextOrderNumber = 1;
+    await _storage.replaceAll(all);
     _fill(all);
     notifyListeners();
   }
 
   /// Borra todo.
   Future<void> clearAll() async {
+    _nextOrderNumber = 1;
     await _storage.clear();
     _fill({});
     notifyListeners();

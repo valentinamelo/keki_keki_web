@@ -1,13 +1,15 @@
 #!/bin/zsh
-# Abre el panel de Keki Keki en Chrome: http://localhost:8787
+# Abre el panel de Keki Keki en Chrome desde este computador, en
+# http://localhost:8787, para probar cambios antes de publicarlos con
+# publicar_panel.command. Usa los MISMOS datos de la nube (Firebase).
 #
 # Doble clic en este archivo (en Finder). La primera vez, y cada vez que
 # cambie el código, compila la versión web (tarda menos de un minuto).
 # Deja esta ventana de Terminal abierta mientras usas el panel.
 #
-# IMPORTANTE: los datos se guardan en el navegador PARA ESTA DIRECCIÓN.
-# Usa siempre este archivo (mismo puerto 8787, mismo navegador) o no verás
-# tus datos. Descarga un respaldo desde Ajustes de vez en cuando.
+# Hasta la v1.2.0 los datos vivían en el navegador en esta dirección: se
+# pasan a la nube con Ajustes › Descargar respaldo (versión vieja) y
+# Restaurar respaldo (versión nueva).
 
 cd "$(dirname "$0")" || exit 1
 PORT=8787

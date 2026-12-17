@@ -1,34 +1,82 @@
-# Keki Keki — Panel de administración web (local)
+# Keki Keki — Panel de administración web
 
 Panel en el navegador para manejar la pastelería: pedidos y comandas, producción
 del día, inventario, gastos, recetas con escalado y costos, y productos con margen.
-Es independiente de la app móvil: no usa Firebase ni internet, y los datos viven en
-el navegador del computador donde se usa.
+Se abre desde el celular o el computador con la misma cuenta, y **los datos se
+sincronizan en tiempo real**: lo que se guarda en uno aparece en el otro.
 
-Hecho con Flutter web. Base de datos local: IndexedDB del navegador (paquete `hive_ce`).
+Hecho con Flutter web. Datos en **Cloud Firestore** e inicio de sesión con
+**Firebase Authentication**; publicado en **Firebase Hosting**. Usa un proyecto de
+Firebase propio, separado del de la app móvil de clientes.
 
-## Cómo abrirlo
+## Cómo se usa
 
-**Doble clic en `abrir_panel.command`** (en Finder). Compila la versión web si hace
-falta, la sirve en <http://localhost:8787> y la abre en Chrome. Deja abierta la
-ventana de Terminal mientras usas el panel.
+Abre la dirección del panel (por ejemplo `https://keki-panel.web.app`) en Chrome,
+en el celular o en el computador, y entra con tu correo y tu clave. En el celular
+conviene «Agregar a la pantalla de inicio» para abrirlo como una app.
 
-> La primera vez macOS puede bloquearlo: clic derecho › Abrir › Abrir.
+- **Sin internet** se sigue trabajando con lo último que se vio en ese dispositivo;
+  los cambios se suben solos al volver la conexión.
+- Si Firebase rechaza un cambio (por ejemplo, una cuenta sin permiso), sale un
+  aviso en rojo.
+- **Ajustes › Cuenta › Cerrar sesión** para salir en ese dispositivo.
 
-Para desarrollar (recarga en caliente, pero **con datos temporales** que se borran
-al cerrar): `flutter run -d chrome`.
+### Publicar una versión nueva
 
-### Dónde quedan los datos (importante)
+Doble clic en **`publicar_panel.command`**: revisa el código (`flutter analyze` y
+`flutter test`), compila y publica el panel y las reglas de seguridad. Después,
+recarga el panel en cada dispositivo.
 
-- Se guardan en el navegador **para esa dirección** (`http://localhost:8787`). Si
-  abres el panel en otro puerto, otro navegador u otro computador, empieza vacío.
-- Si borras los datos de navegación de Chrome («Cookies y otros datos de sitios»),
-  se pierden.
-- Por eso: **Ajustes › Descargar respaldo** cada semana, y guarda el archivo `.json`
-  en Drive o en una memoria. **Restaurar respaldo** lo vuelve a cargar.
+Para probar cambios antes de publicarlos: **`abrir_panel.command`** lo abre en
+<http://localhost:8787> **con los mismos datos de la nube**. Para desarrollar:
+`flutter run -d chrome` (también con los datos reales: cuidado al borrar).
+
+> La primera vez macOS puede bloquear los `.command`: clic derecho › Abrir › Abrir.
+
+### Configurar Firebase (una sola vez)
+
+1. En <https://console.firebase.google.com> crea un proyecto nuevo (por ejemplo
+   «keki-panel»; Google Analytics no hace falta). Anota su **ID**.
+2. **Build › Firestore Database › Create database**: modo producción, ubicación
+   `us-east1` (la más cercana a Colombia; no se puede cambiar después).
+3. **Build › Authentication › Get started › Email/Password**: actívalo.
+   En **Users › Add user** crea tu cuenta (correo y clave) y copia su **User UID**.
+   En **Settings › User actions** desmarca «Enable create (sign-up)» para que nadie
+   más pueda crear cuentas.
+4. En `firestore.rules` reemplaza `PEGA_AQUI_TU_UID` por ese UID.
+5. En la carpeta del proyecto:
+
+   ```
+   flutterfire configure --project=ID_DEL_PROYECTO --platforms=web --out=lib/firebase_options.dart --yes
+   firebase use ID_DEL_PROYECTO
+   ```
+
+6. Doble clic en `publicar_panel.command`. Al final muestra la dirección
+   (`https://ID_DEL_PROYECTO.web.app`).
+
+El plan gratis (Spark) alcanza de sobra para una pastelería: 1 GB de datos,
+50.000 lecturas y 20.000 escrituras al día, y 10 GB de hosting.
+
+### Pasar los datos de la versión local (v1.2.0 y anteriores)
+
+Hasta la v1.2.0 los datos vivían en el Chrome del computador, en
+`http://localhost:8787`. Para pasarlos a la nube:
+
+1. **Antes de compilar la versión nueva**, abre el panel viejo y descarga un
+   respaldo: **Ajustes › Descargar respaldo**.
+2. Abre el panel nuevo, entra con tu cuenta y usa **Ajustes › Restaurar respaldo**
+   con ese archivo. Se sube todo y aparece en todos tus dispositivos.
+
+### Respaldos
+
+- Como los datos están sincronizados, **lo que se borra por error se borra en
+  todos los dispositivos**. Por eso: **Ajustes › Descargar respaldo** cada semana, y
+  guarda el archivo `.json` en Drive o en una memoria. **Restaurar respaldo** lo
+  vuelve a cargar (reemplaza todo).
 - Si pasan 7 días o más sin descargar un respaldo, **Inicio muestra un aviso** con
   el botón para hacerlo. En Ajustes se ve la fecha del último.
-- Para probar sin miedo: **Ajustes › Cargar ejemplos** (reemplaza lo que haya).
+- **Ajustes › Cargar ejemplos** reemplaza todo con datos de ejemplo: no lo uses con
+  tus datos reales sin un respaldo.
 
 ## Qué hace cada sección
 
@@ -100,7 +148,8 @@ Pedido (líneas con producto, cantidad, opciones escogidas y personalización;
 
 ```
 lib/
-  main.dart                 Arranque: abre la base local y monta la app
+  main.dart                 Arranque: Firebase, inicio de sesión y la app
+  firebase_options.dart     Datos del proyecto de Firebase (flutterfire configure)
   core/
     format.dart             Pesos ($58.000), fechas en español, números con coma
     units.dart              Unidades y conversiones (con gramos por taza)
@@ -112,7 +161,8 @@ lib/
   logic/shopping.dart       Lista de compras por lugar, en paquetes
   logic/invoice.dart        Facturas: XML de la DIAN, texto de fotos y sugerencias
   data/
-    storage.dart            Guardado en IndexedDB (Hive) o en memoria (pruebas)
+    storage.dart            Contrato del guardado y versión en memoria (pruebas)
+    firestore_storage.dart  Guardado en Firestore, escuchando cambios en tiempo real
     store.dart              Estado de la app y todas las operaciones (inventario, pedidos…)
     sample_data.dart        Datos de ejemplo
   print/print_html.dart     Páginas para imprimir: comandas, producción, recetas
@@ -120,6 +170,10 @@ lib/
                             fotos (navegador)
   widgets/common.dart       Componentes compartidos
   screens/                  Una pantalla por sección + formularios
+firestore.rules             Reglas de seguridad: solo la cuenta de la dueña
+firebase.json               Hosting (carpeta build/web) y reglas
+publicar_panel.command      Revisa, compila y publica
+abrir_panel.command         Abre el panel en este computador (localhost:8787)
 test/
   logic_test.dart           Unidades, escalado, costos, ingredientes necesarios
   store_test.dart           Inventario con pedidos y compras, consecutivos, respaldo
@@ -128,10 +182,12 @@ test/
   shopping_test.dart        Lista de compras: faltantes, paquetes y lugares
   options_test.dart         Opciones de producto: costo, inventario y guardado
   invoice_test.dart         Facturas: XML, fotos, tamaños, sugerencias y registro
+  cloud_test.dart           Nube: dos dispositivos sincronizados, respaldo, inicio de sesión
   app_test.dart             Recorrido por todas las secciones y formularios
 ```
 
-Pruebas: `flutter test` (62 pruebas). Análisis: `flutter analyze`.
+Pruebas: `flutter test` (68 pruebas; Firestore simulado con
+`fake_cloud_firestore`). Análisis: `flutter analyze`.
 
 ## Versiones
 
@@ -139,8 +195,12 @@ Lo que cambia en cada versión está en [CHANGELOG.md](CHANGELOG.md).
 
 ## Limitaciones
 
-- Un solo computador y un solo navegador (es local por diseño). Para usarlo desde
-  varios equipos habría que pasar los datos a un servidor o a Firebase.
+- Una sola cuenta (la de la dueña). Para que entre otra persona hay que crear su
+  cuenta en Firebase y agregar su UID en `firestore.rules`.
+- Si dos dispositivos cambian el mismo dato casi al mismo tiempo (por ejemplo, el
+  stock de un ingrediente), gana el último que se guardó.
+- Los datos de la app móvil de clientes (proyecto «keki-keki») no llegan al panel:
+  son proyectos separados.
 - No convierte entre unidades y peso (por ejemplo «1 huevo = 50 g»): los ingredientes
   por unidad se llevan siempre en unidades.
 - El costo de un ingrediente es el de su presentación preferida (o la más barata),
@@ -152,4 +212,4 @@ Lo que cambia en cada versión está en [CHANGELOG.md](CHANGELOG.md).
   electrónica (.xml) es exacta. El lector de fotos (Tesseract, en `web/ocr`)
   ocupa unos 10 MB y funciona sin internet.
 - Imprimir abre una pestaña nueva: si Chrome bloquea ventanas emergentes, hay que
-  permitirlas para `localhost`.
+  permitirlas para la dirección del panel.

@@ -1,5 +1,7 @@
 // Recorrido por todas las secciones del panel con datos de ejemplo.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keki_admin_web/core/units.dart';
@@ -335,4 +337,50 @@ void main() {
     await openForm('Ingredientes', find.text('Compra'));
     await openForm('Gastos', find.text('Nuevo gasto'));
   });
+  testWidgets('Ajustes › Cuenta: cerrar sesión y errores al guardar', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    var salio = false;
+    final store = AppStore(_FailingStorage(),
+        account: 'yo@keki.co', onSignOut: () async => salio = true);
+    await store.load();
+    await tester.pumpWidget(KekiAdminApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationRail), matching: find.text('Ajustes')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Entraste como yo@keki.co'), findsOneWidget);
+
+    // Si Firebase rechaza un cambio, sale un aviso en rojo.
+    // (El rechazo llega después del aviso «Nombre guardado», como en Firebase.)
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar').first);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Esta cuenta no tiene permiso para guardar en el panel.'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 10));
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Cerrar sesión'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.text('Cerrar sesión')));
+    await tester.pumpAndSettle();
+    expect(salio, isTrue);
+  });
+}
+
+/// Guarda en memoria pero avisa que no tiene permiso (como Firestore).
+class _FailingStorage extends MemoryStorage {
+  final _errors = StreamController<String>.broadcast(sync: true);
+
+  @override
+  Stream<String> get errors => _errors.stream;
+
+  @override
+  Future<void> put(String collection, String id, Map<String, dynamic> doc) async {
+    await super.put(collection, id, doc);
+    Timer(const Duration(milliseconds: 500),
+        () => _errors.add('Esta cuenta no tiene permiso para guardar en el panel.'));
+  }
 }
