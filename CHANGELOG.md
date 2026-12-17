@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## v1.3.0 — 2026-12-17
 
 **Nuevo**
 
