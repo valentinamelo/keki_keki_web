@@ -325,6 +325,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
+    final labels = store.ingredientLabels();
     final ing = store.ingredients[_ingredientId];
     final qty = parseNumber(_qty.text) ?? 0;
     final amount = int.tryParse(_amount.text) ?? 0;
@@ -416,7 +417,9 @@ class _ExpenseFormState extends State<_ExpenseForm> {
                     decoration: const InputDecoration(labelText: 'Ingrediente'),
                     items: [
                       for (final i in store.ingredientList)
-                        DropdownMenuItem(value: i.id, child: Text(i.name)),
+                        DropdownMenuItem(
+                            value: i.id,
+                            child: Text(labels[i.id]!, overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: _p != null
                         ? null

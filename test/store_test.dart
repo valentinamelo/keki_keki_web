@@ -307,6 +307,35 @@ void main() {
 
     expect(() => other.importData({'app': 'otra'}), throwsFormatException);
   });
+
+  test('ingredientes con el mismo nombre se distinguen al escogerlos', () async {
+    final store = AppStore(MemoryStorage());
+    await store.load();
+    await store.saveIngredient(const Ingredient(
+      id: 'm1',
+      name: 'Margarina',
+      unit: Unit.g,
+      category: 'Grasas y aceites',
+      presentations: [Presentation(id: 'p1', brand: 'Astra', qty: 500, unit: Unit.g, price: 9000)],
+    ));
+    await store.saveIngredient(const Ingredient(
+      id: 'm2',
+      name: 'margarina ',
+      unit: Unit.kg,
+      stock: 2,
+      category: 'Grasas y aceites',
+      presentations: [Presentation(id: 'p2', brand: 'La Fina', qty: 1, unit: Unit.kg, price: 15000)],
+    ));
+    await store.saveIngredient(const Ingredient(id: 'h', name: 'Harina', unit: Unit.g));
+
+    expect(store.repeatedIngredientIds, {'m1', 'm2'});
+    final labels = store.ingredientLabels();
+    expect(labels['h'], 'Harina', reason: 'sin repetir, solo el nombre');
+    expect(labels['m1'], 'Margarina (Astra 500 g · Grasas y aceites · en g · hay 0 g)');
+    expect(labels['m2'], contains('La Fina 1 kg'));
+    expect(labels['m2'], contains('hay 2 kg'));
+    expect(labels['m1'], isNot(labels['m2']));
+  });
 }
 
 extension<T> on T {

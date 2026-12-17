@@ -36,6 +36,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final store = StoreScope.of(context);
     final q = _query.trim().toLowerCase();
     String cat(Ingredient i) => i.category.isEmpty ? kNoCategory : i.category;
+    final repeated = store.repeatedIngredientIds;
     final categories = {for (final i in store.ingredients.values) cat(i)}.toList()
       ..sort();
     final list = store.ingredientList
@@ -144,7 +145,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               style: const TextStyle(
                                   fontWeight: FontWeight.w700, color: KekiColors.blueDeep)),
                         ),
-                      _IngredientRow(ingredient: list[k]),
+                      _IngredientRow(
+                          ingredient: list[k], repeated: repeated.contains(list[k].id)),
                     ],
                   ],
                 ),
@@ -155,9 +157,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
 }
 
 class _IngredientRow extends StatelessWidget {
-  const _IngredientRow({required this.ingredient});
+  const _IngredientRow({required this.ingredient, this.repeated = false});
 
   final Ingredient ingredient;
+
+  /// Hay otro ingrediente con el mismo nombre.
+  final bool repeated;
 
   @override
   Widget build(BuildContext context) {
@@ -180,6 +185,7 @@ class _IngredientRow extends StatelessWidget {
         onTap: () => showIngredientForm(context, ingredient: i),
         title: Text(i.name),
         lines: [
+          if (repeated) const _RepeatedTag(),
           if (detail.isNotEmpty) Text(detail),
           Text('Mínimo ${friendlyQty(i.minStock, i.unit)} · $cost · ${cop(i.stockValue)}'),
         ],
@@ -216,6 +222,7 @@ class _IngredientRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(i.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                if (repeated) const _RepeatedTag(),
                 Text(detail, style: const TextStyle(fontSize: 12, color: KekiColors.text2)),
               ],
             ),
@@ -370,6 +377,23 @@ class _IngredientRow extends StatelessWidget {
             ],
           );
         },
+      );
+}
+
+/// Aviso de que otro ingrediente se llama igual.
+class _RepeatedTag extends StatelessWidget {
+  const _RepeatedTag();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 2),
+        child: Tooltip(
+          message: 'Hay otro ingrediente con este nombre. En las recetas se '
+              'distinguen por la marca, la categoría y la unidad. Si es el '
+              'mismo, deja uno solo (o cámbiale el nombre a uno: «Margarina '
+              'de hojaldre»).',
+          child: Tag('Nombre repetido', color: KekiColors.amber),
+        ),
       );
 }
 
