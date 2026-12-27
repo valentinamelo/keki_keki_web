@@ -185,13 +185,14 @@ test/
   reports_test.dart         Reporte de ventas por producto, canal y día
   shopping_test.dart        Lista de compras: faltantes, paquetes y lugares
   options_test.dart         Opciones de producto: costo, inventario y guardado
+  print_test.dart           Comanda impresa: lleva además, opciones y recetas usadas dentro
   invoice_test.dart         Facturas: XML, fotos, tamaños, sugerencias y registro
   cloud_test.dart           Nube: dos dispositivos sincronizados, respaldo, inicio de sesión
   phone_test.dart           Celular: menú abajo, tarjetas y formularios sin desbordes
   app_test.dart             Recorrido por todas las secciones y formularios
 ```
 
-Pruebas: `flutter test` (69 pruebas; Firestore simulado con
+Pruebas: `flutter test` (72 pruebas; Firestore simulado con
 `fake_cloud_firestore`). Análisis: `flutter analyze`.
 
 ## Versiones

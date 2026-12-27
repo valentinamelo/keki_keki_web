@@ -58,7 +58,9 @@ computador, con los datos en Firebase sincronizados en tiempo real.
   actualiza el precio de esa presentación); borrarla o editarla devuelve el stock,
   pero no restaura el precio anterior.
 - Impresión (comandas, producción, recetas): HTML generado en
-  `lib/print/print_html.dart` y abierto en pestaña nueva (`lib/web/`, con versión
+  `lib/print/print_html.dart` (la comanda trae en «Para preparar» la receta,
+  «lleva además» y las opciones, con las recetas usadas dentro abiertas:
+  `_scaledRows`/`_fixedRow`) y abierto en pestaña nueva (`lib/web/`, con versión
   vacía `browser_stub.dart` para las pruebas).
 - Ingredientes (sección «Ingredientes», `inventory_screen.dart`, enum
   `Section.inventario`): `category` y `presentations` (`Presentation`: marca,

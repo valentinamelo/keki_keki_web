@@ -33,6 +33,7 @@ String _page(String title, String body, {bool ticket = false}) => '''
   .num { text-align: right; white-space: nowrap; }
   .note { font-style: italic; color: #444; }
   .short { color: #b00; font-weight: 700; }
+  .sub { padding-top: 10px; }
   .box { border: 2px solid #222; border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
   .comanda { page-break-after: always; }
   .comanda:last-child { page-break-after: auto; }
@@ -65,18 +66,40 @@ String _comandaBody(Order o, AppStore store) {
   if (o.notes.isNotEmpty) {
     b.writeln('<h2>Notas</h2><div class="note">${_esc(o.notes)}</div>');
   }
-  // Ingredientes de cada producto con receta, ya escalados.
+  // Todo lo que lleva cada producto, ya multiplicado por la cantidad: su
+  // receta, lo que lleva además (caja, blonda, chantilly…) y las opciones
+  // escogidas. Las recetas usadas dentro se abren con sus ingredientes.
   final recipeLines = StringBuffer();
   for (final i in o.items) {
     final p = store.products[i.productId];
-    final r = store.recipes[p?.recipeId];
-    if (p == null || r == null) continue;
-    final portions = p.portions * i.qty;
-    recipeLines.writeln('<tr><td colspan="2"><b>${_esc(r.name)}</b> · '
-        '${number(portions)} porciones (${_esc(i.name)})</td></tr>');
-    for (final s in store.scaled(r, portions)) {
-      recipeLines.writeln('<tr><td>${_esc(s.name)}</td>'
-          '<td class="num">${_esc(s.qtyText)}</td></tr>');
+    if (p == null) continue;
+    final r = store.recipes[p.recipeId];
+    final hasMore = p.components.isNotEmpty || i.choices.isNotEmpty;
+    if (r == null && !hasMore) continue;
+    if (r != null) {
+      final portions = p.portions * i.qty;
+      recipeLines.writeln('<tr><td colspan="2"><b>${_esc(r.name)}</b> · '
+          '${number(portions)} porciones (${_esc(i.name)})</td></tr>');
+      _scaledRows(recipeLines, store.scaled(r, portions), store, 0);
+    } else {
+      recipeLines.writeln('<tr><td colspan="2"><b>${_esc(i.name)}</b></td></tr>');
+    }
+    if (p.components.isNotEmpty) {
+      recipeLines.writeln('<tr><td colspan="2" class="sub"><b>Lleva además</b>'
+          '${i.qty > 1 ? ' (para ${i.qty})' : ''}</td></tr>');
+      for (final c in p.components) {
+        _fixedRow(recipeLines, c.isRecipe ? c.recipeId : null,
+            c.isRecipe ? null : c.ingredientId, c.qty * i.qty, c.unit, null, store);
+      }
+    }
+    final chosen = i.choices.where((c) => c.recipeId != null || c.ingredientId != null);
+    if (chosen.isNotEmpty) {
+      recipeLines.writeln('<tr><td colspan="2" class="sub"><b>Opciones escogidas</b>'
+          '${i.qty > 1 ? ' (para ${i.qty})' : ''}</td></tr>');
+      for (final c in chosen) {
+        _fixedRow(recipeLines, c.recipeId, c.ingredientId, c.qty * i.qty, c.unit,
+            '${c.group}: ${c.option}', store);
+      }
     }
   }
   if (recipeLines.isNotEmpty) {
@@ -88,6 +111,45 @@ String _comandaBody(Order o, AppStore store) {
       '<tr><td><b>Por cobrar</b></td><td class="num"><b>${cop(o.balance)}</b></td></tr>'
       '</table></div>');
   return b.toString();
+}
+
+/// Filas de una receta escalada. Las recetas usadas dentro (el chantilly en
+/// una torta) se abren debajo con sus ingredientes, con sangría.
+void _scaledRows(StringBuffer out, List<ScaledItem> items, AppStore store, int depth,
+    [Set<String> path = const {}]) {
+  final pad = depth == 0 ? '' : ' style="padding-left:${depth * 16}px"';
+  for (final s in items) {
+    out.writeln('<tr><td$pad>${s.isRecipe ? '<b>${_esc(s.name)}</b>' : _esc(s.name)}</td>'
+        '<td class="num">${_esc(s.qtyText)}</td></tr>');
+    final sub = s.recipe;
+    if (s.isRecipe && sub != null && s.batches != null && !path.contains(sub.id)) {
+      _scaledRows(out, store.scaled(sub, sub.portions * s.batches!), store, depth + 1,
+          {...path, sub.id});
+    }
+  }
+}
+
+/// Una cantidad fija de una receta o de un ingrediente (lo que lleva además,
+/// una opción escogida). [label] reemplaza el nombre («Relleno: Arequipe»).
+void _fixedRow(StringBuffer out, String? recipeId, String? ingredientId, double qty,
+    Unit unit, String? label, AppStore store) {
+  final item = RecipeItem(
+    ingredientId: ingredientId ?? '',
+    recipeId: recipeId,
+    qty: qty,
+    unit: unit,
+  );
+  final sub = recipeId == null ? null : store.recipes[recipeId];
+  final name = label ??
+      (recipeId != null
+          ? sub?.name ?? 'Receta borrada'
+          : store.ingredients[ingredientId]?.name ?? 'Ingrediente borrado');
+  out.writeln('<tr><td>${recipeId != null ? '<b>${_esc(name)}</b>' : _esc(name)}</td>'
+      '<td class="num">${_esc(qtyLabel(item, qty))}</td></tr>');
+  final batches = sub == null ? null : recipeBatches(sub, qty, unit);
+  if (sub != null && batches != null) {
+    _scaledRows(out, store.scaled(sub, sub.portions * batches), store, 1, {sub.id});
+  }
 }
 
 /// Comanda de un pedido (o de varios, una por página).
