@@ -14,6 +14,10 @@
   categoría, unidad y stock), por ejemplo «Margarina (Astra 500 g · Grasas y
   aceites · en g · hay 2 kg)». En la lista de Ingredientes llevan la etiqueta
   «Nombre repetido».
+- **Comanda completa:** en «Para preparar» salen también lo que lleva además
+  cada producto (caja, blonda, chantilly…) y las opciones escogidas (relleno,
+  cubierta) con su cantidad para todo el pedido, y las recetas usadas dentro de
+  otra (el chantilly) se abren con sus ingredientes.
 
 ## v1.3.0 — 2026-12-17
 
